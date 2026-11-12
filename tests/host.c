@@ -131,10 +131,12 @@ static int slot_save(uint32_t i, const void *p, uint32_t n) { return i < NSLOT ?
 
 static uint8_t mq[64][4];                       /* status, data 1, data 2, source (1 USB, 2 TRS) */
 static uint32_t mq_w, mq_r;
+static uint32_t midi_got_t;                     /* (platform.c: when a clock message came in; here, its millisecond) */
 static int midi_get(uint8_t *st, uint8_t *d1, uint8_t *d2)
 {
     int src;
     if (mq_r == mq_w) return 0;
+    midi_got_t = fm1_ms * 24000u;               /* (24 MHz ticks) */
     *st = mq[mq_r % 64u][0]; *d1 = mq[mq_r % 64u][1]; *d2 = mq[mq_r % 64u][2]; src = mq[mq_r % 64u][3] ? mq[mq_r % 64u][3] : 1;
     mq_r++;
     return src;

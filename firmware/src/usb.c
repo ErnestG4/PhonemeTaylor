@@ -160,6 +160,7 @@ static volatile uint32_t so_w, so_r;
 /* MIDI rings: 4-byte USB-MIDI event packets */
 #define MQ 64u
 static uint32_t midi_in_q[MQ], midi_out_q[MQ];
+static uint32_t midi_in_t[MQ];                  /* fm1_ticks() when a clock or transport message came in (midi_got_t) */
 static volatile uint32_t mi_w, mi_r, mo_w, mo_r;
 static void midi_out_event(uint32_t pkt)            /* from the audio ISR */
 {
@@ -748,6 +749,7 @@ static void midi_in_event(uint32_t pkt)
     if (cin == 0xFu && (st == 0xF8u || st == 0xFAu || st == 0xFBu || st == 0xFCu)) {   /* clock, transport */
         if (mi_w - mi_r < MQ) {
             midi_in_q[mi_w % MQ] = 0xFu | st << 8;
+            midi_in_t[mi_w % MQ] = fm1_ticks();
             RING_PUBLISH();
             mi_w++;
         }

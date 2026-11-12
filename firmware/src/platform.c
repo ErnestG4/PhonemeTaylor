@@ -6,7 +6,7 @@
  *   USB rescue          OCT- held at power-on: no audio, only the updater (the web installer still works)
  *   updater             the M-UPGRADE SysEx path: the web installer / the hub can always reach the FM-1
  *   MIDI                USB in and out, the FM-1's TRS jack in (midi_get: 1 USB, 2 TRS; midi_send); clock and
- *                       transport (F8 FA FB FC) reach the app too
+ *                       transport (F8 FA FB FC) reach the app too, stamped with when they came in (midi_got_t)
  *   USB audio           the output as a class-compliant 16-bit stereo input, 44.1 or 48 kHz
  *   keys, knobs, LEDs   fm1_in.notes / buttons, fm1_input_edges, fm1_enc_take, fm1_led_key, fm1_led_key_glow
  *                       (hal/fm1_input.h; SMK-37: hal/smk_input.h, the same calls and velocity, pads, faders, wheels)
@@ -291,12 +291,14 @@ static void smk_trim_read(void)
 #endif
 
 /* ---- MIDI: USB and the TRS jack share one ring of 4-byte USB-MIDI packets (USB cable 0, the jack cable 1) */
+static uint32_t midi_got_t;                     /* clock and transport: fm1_ticks() when the last message midi_get gave came in */
 static int midi_get(uint8_t *st, uint8_t *d1, uint8_t *d2)   /* 1 (USB) or 2 (TRS): a message; 0: none */
 {
     uint32_t pk;
     if (mi_r == mi_w)
         return 0;
     pk = midi_in_q[mi_r % MQ];
+    midi_got_t = midi_in_t[mi_r % MQ];
     mi_r++;
     *st = (uint8_t)(pk >> 8);
     *d1 = (uint8_t)(pk >> 16);

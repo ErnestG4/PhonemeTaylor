@@ -41,6 +41,7 @@ static void um_byte(uint32_t b)
     if (b >= 0xF8u) {                              /* realtime: the state is kept; clock and transport */
         if ((b == 0xF8u || b == 0xFAu || b == 0xFBu || b == 0xFCu) && mi_w - mi_r < MQ) {
             midi_in_q[mi_w % MQ] = 0x1Fu | b << 8; /* (cable 1: from the TRS jack) */
+            midi_in_t[mi_w % MQ] = fm1_ticks();
             RING_PUBLISH();
             mi_w++;
         }

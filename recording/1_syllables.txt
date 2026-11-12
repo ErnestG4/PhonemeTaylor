@@ -1,0 +1,102 @@
+# Every consonant before every vowel. One line is one bar: eight syllables on eighth notes. Spellings: ah ee oo ay eye oh a eh
+# ih uh aw ow oy uu er (uu as in 'book'; dh is the 'th' of 'this', zh the 's' of 'measure'). Say them plainly, clearly, the same each time.
+[b]
+bah bee boo bay beye boh ba beh
+bih buh baw bow boy buu ber
+[d]
+dah dee doo day deye doh da deh
+dih duh daw dow doy duu der
+[g]
+gah gee goo gay geye goh ga geh
+gih guh gaw gow goy guu ger
+[p]
+pah pee poo pay peye poh pa peh
+pih puh paw pow poy puu per
+[t]
+tah tee too tay teye toh ta teh
+tih tuh taw tow toy tuu ter
+[k]
+kah kee koo kay keye koh ka keh
+kih kuh kaw kow koy kuu ker
+[m]
+mah mee moo may meye moh ma meh
+mih muh maw mow moy muu mer
+[n]
+nah nee noo nay neye noh na neh
+nih nuh naw now noy nuu ner
+[l]
+lah lee loo lay leye loh la leh
+lih luh law low loy luu ler
+[r]
+rah ree roo ray reye roh ra reh
+rih ruh raw row roy ruu rer
+[w]
+wah wee woo way weye woh wa weh
+wih wuh waw wow woy wuu wer
+[y]
+yah yee yoo yay yeye yoh ya yeh
+yih yuh yaw yow yoy yuu yer
+[f]
+fah fee foo fay feye foh fa feh
+fih fuh faw fow foy fuu fer
+[v]
+vah vee voo vay veye voh va veh
+vih vuh vaw vow voy vuu ver
+[th]
+thah thee thoo thay theye thoh tha theh
+thih thuh thaw thow thoy thuu ther
+[dh]
+dhah dhee dhoo dhay dheye dhoh dha dheh
+dhih dhuh dhaw dhow dhoy dhuu dher
+[s]
+sah see soo say seye soh sa seh
+sih suh saw sow soy suu ser
+[z]
+zah zee zoo zay zeye zoh za zeh
+zih zuh zaw zow zoy zuu zer
+[sh]
+shah shee shoo shay sheye shoh sha sheh
+shih shuh shaw show shoy shuu sher
+[zh]
+zhah zhee zhoo zhay zheye zhoh zha zheh
+zhih zhuh zhaw zhow zhoy zhuu zher
+[ch]
+chah chee choo chay cheye choh cha cheh
+chih chuh chaw chow choy chuu cher
+[j]
+jah jee joo jay jeye joh ja jeh
+jih juh jaw jow joy juu jer
+[h]
+hah hee hoo hay heye hoh ha heh
+hih huh haw how hoy huu her
+[no consonant]
+ah ee oo ay eye oh a eh
+ih uh aw ow oy uu er
+
+# Clusters: one bar each, on the eight most common vowels.
+[st] stah stee stoo stay steye stoh sta steh
+[sp] spah spee spoo spay speye spoh spa speh
+[sk] skah skee skoo skay skeye skoh ska skeh
+[sm] smah smee smoo smay smeye smoh sma smeh
+[sn] snah snee snoo snay sneye snoh sna sneh
+[sl] slah slee sloo slay sleye sloh sla sleh
+[sw] swah swee swoo sway sweye swoh swa sweh
+[str] strah stree stroo stray streye stroh stra streh
+[spr] sprah spree sproo spray spreye sproh spra spreh
+[skr] skrah skree skroo skray skreye skroh skra skreh
+[pl] plah plee ploo play pleye ploh pla pleh
+[pr] prah pree proo pray preye proh pra preh
+[bl] blah blee bloo blay bleye bloh bla bleh
+[br] brah bree broo bray breye broh bra breh
+[tr] trah tree troo tray treye troh tra treh
+[dr] drah dree droo dray dreye droh dra dreh
+[kl] klah klee kloo klay kleye kloh kla kleh
+[kr] krah kree kroo kray kreye kroh kra kreh
+[gl] glah glee gloo glay gleye gloh gla gleh
+[gr] grah gree groo gray greye groh gra greh
+[fl] flah flee floo flay fleye floh fla fleh
+[fr] frah free froo fray freye froh fra freh
+[thr] thrah three throo thray threye throh thra threh
+[shr] shrah shree shroo shray shreye shroh shra shreh
+[tw] twah twee twoo tway tweye twoh twa tweh
+[kw] kwah kwee kwoo kway kweye kwoh kwa kweh

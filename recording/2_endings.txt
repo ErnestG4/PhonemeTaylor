@@ -1,0 +1,73 @@
+# Every closing sound. One line is one bar. Make the end of each syllable count: the t of 'bat', the s of 'bus'.
+[-p]
+bahp deep goop payp teyep kohp map nehp
+lihp ruhp wawp yowp foyp vuup therp
+[-t]
+daht geet poot tayt keyet moht nat leht
+riht wuht yawt fowt voyt thuut sert
+[-k]
+gahk peek took kayk meyek nohk lak rehk
+wihk yuhk fawk vowk thoyk suuk zerk
+[-b]
+pahb teeb koob mayb neyeb lohb rab wehb
+yihb fuhb vawb thowb soyb zuub sherb
+[-d]
+tahd keed mood nayd leyed rohd wad yehd
+fihd vuhd thawd sowd zoyd shuud cherd
+[-g]
+kahg meeg noog layg reyeg wohg yag fehg
+vihg thuhg sawg zowg shoyg chuug jerg
+[-m]
+mahm neem loom raym weyem yohm fam vehm
+thihm suhm zawm showm choym juum herm
+[-n]
+nahn leen roon wayn yeyen fohn van thehn
+sihn zuhn shawn chown joyn huun bern
+[-ng]
+lahng reeng woong yayng feyeng vohng thang sehng
+zihng shuhng chawng jowng hoyng buung derng
+[-l]
+rahl weel yool fayl veyel thohl sal zehl
+shihl chuhl jawl howl boyl duul gerl
+[-r]
+wahr yeer foor vayr theyer sohr zar shehr
+chihr juhr hawr bowr doyr guur perr
+[-s]
+yahs fees voos thays seyes zohs shas chehs
+jihs huhs baws dows goys puus ters
+[-z]
+fahz veez thooz sayz zeyez shohz chaz jehz
+hihz buhz dawz gowz poyz tuuz kerz
+[-sh]
+vahsh theesh soosh zaysh sheyesh chohsh jash hehsh
+bihsh duhsh gawsh powsh toysh kuush mersh
+[-ch]
+thahch seech zooch shaych cheyech johch hach behch
+dihch guhch pawch towch koych muuch nerch
+[-dge]
+sahdge zeedge shoodge chaydge jeyedge hohdge badge dehdge
+gihdge puhdge tawdge kowdge moydge nuudge lerdge
+[-f]
+zahf sheef choof jayf heyef bohf daf gehf
+pihf tuhf kawf mowf noyf luuf rerf
+[-v]
+shahv cheev joov hayv beyev dohv gav pehv
+tihv kuhv mawv nowv loyv ruuv werv
+[-th]
+chahth jeeth hooth bayth deyeth gohth path tehth
+kihth muhth nawth lowth royth wuuth yerth
+[-st]
+jahst heest boost dayst geyest pohst tast kehst
+mihst nuhst lawst rowst woyst yuust ferst
+[-nd]
+hahnd beend doond gaynd peyend tohnd kand mehnd
+nihnd luhnd rawnd wownd yoynd fuund vernd
+[-x]
+bahx deex goox payx teyex kohx max nehx
+lihx ruhx wawx yowx foyx vuux therx
+[-ts]
+dahts geets poots tayts keyets mohts nats lehts
+rihts wuhts yawts fowts voyts thuuts serts
+[-nt]
+gahnt peent toont kaynt meyent nohnt lant rehnt
+wihnt yuhnt fawnt vownt thoynt suunt zernt
