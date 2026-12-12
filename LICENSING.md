@@ -1,5 +1,12 @@
 # Licensing
 
+**PhonemeTaylor** (this repository) is Dinghy with the PhonemeTaylor app on top. PhonemeTaylor's own files (`firmware/src/phonemetaylor.c`,
+`firmware/voice/`, `PHONEMETAYLOR.md`, `RECORDING.md`, `recording/`, and the tests that say so in their headers) are AGPL-3.0-or-later
+(`LICENSE.AGPL`). Changes made here to Dinghy's own files stay under GPL-3.0-only, as those files are. The voices, tables and font inside
+keep their own terms; see the credits in `README.md`. The rest of this file is Dinghy's own.
+
+---
+
 Dinghy is free software under the GNU General Public License, version 3 only (`GPL-3.0-only`, full text in
 `LICENSE`). You may use, study, change and share it. If you give someone a firmware built from it, give them its
 complete source under the same licence too.

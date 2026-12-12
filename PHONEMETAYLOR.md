@@ -502,21 +502,22 @@ python3 -I tests/emu_bench.py PACKAGE ELF NAME "KEYS SCRIPT" MS [RAM VARIABLES] 
 
 ## Licences
 
-Nothing here is ready to distribute, and that's fine for a private test. Before any release:
+Shared freely, with every credit given (see `README.md`). If you hold rights in anything here and want it changed or taken down, open an issue.
 
-- **PhonemeTaylor's own code** (`firmware/src/phonemetaylor.c`, `firmware/voice/`) is AGPL-3.0-or-later. The echo follows the design of
-  PocketDynamo's `TapeEcho`, by the same author.
-- **The platform underneath** is Dinghy's, GPL-3.0-only, and keeps its notices. The two can be combined under section 13 of each licence, but the
-  release terms need a proper look.
+- **PhonemeTaylor's own code** (`firmware/src/phonemetaylor.c`, `firmware/voice/`) is AGPL-3.0-or-later (`LICENSE.AGPL`). The echo follows
+  the design of PocketDynamo's `TapeEcho`, by the same author.
+- **The platform underneath** is Dinghy's, GPL-3.0-only (`LICENSE`), and keeps its notices; changes made to its files here stay under it.
+  The two are combined under section 13 of each licence.
 - **JieLi SDK files** go into the package at build time and are Apache-2.0, kept with their notice.
-- **The Mandarin voice** comes from THCHS-30. Its page lists Apache 2.0 but also says it's "totally free to academic users", and the speaker is a
-  real person. **Keep this package private** until that's settled, or until a consenting voice replaces this one. The kit is generated, so
-  swapping voices means rerunning `tools/scatalign.py` and `tools/scatkit.py` on the new recordings.
+- **The Mandarin voice** comes from THCHS-30 (Dong Wang and Xuewei Zhang, Tsinghua University), whose OpenSLR page lists Apache 2.0 and
+  also calls it "totally free to academic users". The speaker is a real person. It's shared with credit, and will be swapped for a
+  consenting voice, or taken down, if asked. The kit is generated, so swapping voices means rerunning the tools on new recordings.
 - **The English voice** is CMU ARCTIC rms: "free for use for any purpose (commercial or otherwise)", provided CMU's copyright notice and
   conditions are kept, modifications are clearly marked, and the original authors' names stay. That's permissive data inside an AGPL project,
   which is fine as long as the notice goes with it: it's kept as `firmware/voice/scat_kit_en.COPYING`. The kit is a modification: the
   recordings are cut into syllables and coded as LPC.
 - **Plaits' LPC tables and excitation pulse** (Emilie Gillet, MIT) are inside `firmware/voice/scat_tables.h`, with their notice kept there.
   That's permissive code inside an AGPL project, which is allowed as long as the notice stays. None of Plaits' TI word data is used.
-- **The acapellas** set aside for study are someone else's records: private listening and analysis only. No clip of them, and no kit coded
-  from them, goes into anything shared.
+- **The acapellas** studied (El-P, Aesop Rock, MF DOOM) are other people's records: private listening and analysis only. No clip of them,
+  no kit coded from them and no vocabulary learned from their lyrics is in this repository; only statistics (`scat_flow.h`'s rhythm
+  chain, the syllable counts behind `recording/4_rap_syllables.txt`) and the rhyme timings described here.
