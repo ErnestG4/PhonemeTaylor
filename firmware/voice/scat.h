@@ -58,7 +58,8 @@ uint32_t scat_vocab_count(uint32_t language);   // 1 + the vocabularies for this
 const char *scat_vocab_name(uint32_t language, uint32_t v);   // (0: the voice's name)
 void scat_use_vocab(uint32_t v);        // main loop: the vocabulary scat_phrase and KEYS use (0, or out of range: the voice's own)
 // the phrase's rhythm: hand-written scat, a rap flow learned from acapellas, or the keys (each press the next syllable; see scat_keys)
-enum { SCAT_FLOW_SCAT, SCAT_FLOW_RAP_ON, SCAT_FLOW_KEYS, SCAT_FLOWS };
+// SPLIT: KEYS with the keyboard split, scat_keys_split: keys below the split run the rapper on the clock, the rest tap as in KEYS.
+enum { SCAT_FLOW_SCAT, SCAT_FLOW_RAP_ON, SCAT_FLOW_KEYS, SCAT_FLOW_SPLIT, SCAT_FLOWS };
 
 typedef struct {
     const scat_kit *kit;
@@ -96,13 +97,19 @@ void scat_keys_reset(void);             // forget the lines and their rhymes (af
 // counted in sixteenths from earlier strong syllables (a line's last before a breath, and every rhyme). scat_keys_config (main loop, after
 // any change of voice, words or the knobs) says which voice, words and amounts. scat_keys_next, for the screen: SCAT_KEYS_DUE | the
 // syllable a press now would rhyme with, while a rhyme is due, else the syllable sung last (SCAT_REST before any). scat_keys_sung: the last
-// syllable chosen, and how (SCAT_HOW_*). scat_keys_repeat: while on, presses repeat the current syllable.
+// syllable chosen, how (SCAT_HOW_*), and how many have been chosen. scat_keys_repeat: while on, presses repeat the current syllable.
 #define SCAT_KEYS_DUE 0x10000u
 enum { SCAT_HOW_FLOW, SCAT_HOW_RHYME, SCAT_HOW_VOWEL, SCAT_HOW_REPEAT };
 void scat_keys_config(uint32_t language, uint32_t seed, uint32_t wild, uint32_t scatty, uint32_t poetry);
 uint32_t scat_keys_next(void);
-uint32_t scat_keys_sung(uint32_t *how);
+uint32_t scat_keys_sung(uint32_t *how, uint32_t *count);   // count (if not 0): syllables chosen so far
 void scat_keys_repeat(uint32_t on);
+// SPLIT (main loop, whenever it changes, e.g. with the octave): notes below this one run the rapper (0: no split, every key taps). While a
+// run key is down the rapper raps on its own, at that key's pitch, one sixteenth at a time by the learned rap flow, in lines of one or two
+// bars that breathe before the bar line; the press-time rhymes choose every syllable. A tap key held meanwhile holds its own syllable and
+// pauses the run until it's let go.
+void scat_keys_split(uint32_t note);
+void scat_keys_block(uint32_t n);        // call before each scat_render(out, n): the run's next step, if it falls in this block
 void scat_bend(int32_t d8);             // pitch bend, in eighths of a semitone, for every voice
 void scat_off(uint32_t note);
 uint32_t scat_sounding(void);

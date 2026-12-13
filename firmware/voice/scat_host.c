@@ -46,9 +46,12 @@ int main(int argc, char **argv)
         scat_use(&a);
         scat_restart();
         scat_keys(1);
+        if (getenv("PT_SPLIT")) scat_keys_split((uint32_t)atoi(getenv("PT_SPLIT")));   // SPLIT: notes below this one run
+        if (getenv("PT_BEAT")) { scat_beat_kit(lang); scat_beat(1, (uint32_t)atoi(getenv("PT_BEAT")) * 1638u, 0); }
         scat_keys_config(lang, (uint32_t)atoi(argv[4]) * 7u + 1u, 3, 8, (uint32_t)atoi(argv[5]));
         scat_keys_reset();
-        long t_ms = 0;
+        long t_ms = 0, frames_done = 0;
+        uint32_t sung_n = 0;
         for (press = strtok_r(presses, ";", &save); press; press = strtok_r(0, ";", &save)) {
             int notes[8], nn = 0;
             uint32_t this_gap = gap;
@@ -57,7 +60,7 @@ int main(int argc, char **argv)
             for (tok = strtok_r(q, ",", &sv); tok && nn < 8; tok = strtok_r(0, ",", &sv)) notes[nn++] = atoi(tok);
             for (int i = 0; i < nn; i++) scat_on((uint32_t)notes[i], 0, 20000);
             {
-                uint32_t how, sy = scat_keys_sung(&how);
+                uint32_t how, sy = scat_keys_sung(&how, &sung_n);
                 if (getenv("PT_TIMES")) fprintf(stderr, "@%ld ", t_ms);
                 if (sy == SCAT_REST) fprintf(stderr, "?");
                 else fprintf(stderr, "%s%s(%u.%u)", how == SCAT_HOW_RHYME ? "~" : how == SCAT_HOW_VOWEL ? "^" : how == SCAT_HOW_REPEAT ? "=" : "",
@@ -72,7 +75,18 @@ int main(int argc, char **argv)
                     static int32_t out[BLOCK];
                     int16_t o[BLOCK];
                     memset(out, 0, sizeof out);
-                    scat_render(out, BLOCK);
+                    scat_keys_block(BLOCK); scat_render(out, BLOCK);
+                    frames_done += BLOCK;
+                    {                           // the run's syllables, as they come: @bar.sixteenth
+                        uint32_t how, n, sy = scat_keys_sung(&how, &n);
+                        if (n != sung_n && sy != SCAT_REST) {
+                            uint32_t st = scat_step();
+                            fprintf(stderr, "@%u.%02u %s%s(%u.%u) ", (unsigned)(frames_done / (44100L * 60 * 4 / 92) ), st % 16u,
+                                    how == SCAT_HOW_RHYME ? "~" : how == SCAT_HOW_VOWEL ? "^" : how == SCAT_HOW_REPEAT ? "=" : "",
+                                    scat_syllable_name(&a, sy), a.kit->syl[sy].rime, a.kit->syl[sy].family);
+                        }
+                        sung_n = n;
+                    }
                     for (int i = 0; i < BLOCK; i++) { int32_t x = out[i]; x = x > 32767 ? 32767 : x < -32767 ? -32767 : x; if (abs(x) > peak) peak = abs(x); o[i] = (int16_t)x; }
                     fwrite(o, 2, BLOCK, f);
                 }
@@ -128,7 +142,7 @@ int main(int argc, char **argv)
         static int32_t out[BLOCK];
         int16_t s[BLOCK];
         memset(out, 0, sizeof out);
-        scat_render(out, BLOCK);
+        scat_keys_block(BLOCK); scat_render(out, BLOCK);
         for (int i = 0; i < BLOCK; i++) {
             int32_t x = out[i];
             if (x > 32767) x = 32767; else if (x < -32767) x = -32767;

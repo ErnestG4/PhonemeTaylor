@@ -15,7 +15,8 @@
  *              a rhyme to it is due: a press then rhymes
  *   EDIT       the voice's knobs (KNOB 1 tone depth, 2 vocal tract, 3 how scat-like, 4 tuning; ALGORITHM smooth or stepped; PRESETS
  *              the language), then the words' (KNOB 1 poetry, 2 flow: scat, rap, or keys (each press the next syllable, held while the
- *              key is), 3 the beat's level, 4 its pattern; ALGORITHM the vocabulary: the voice's own words or a rapper's; PRESETS a new
+ *              key is), or split (the bottom octave runs the rapper on the clock at that key's pitch, the keys above tap as in
+ *              keys), 3 the beat's level, 4 its pattern; ALGORITHM the vocabulary: the voice's own words or a rapper's; PRESETS a new
  *              phrase), then back
  *   FX         the knobs become: KNOB 1 echo time (in sixteenths), 2 echo feedback, 3 echo level, 4 reverb level; ALGORITHM reverb decay
  *   PLAY       the transport: the phrase runs from the top of the bar and keeps time, keys or not, and the beat plays
@@ -86,6 +87,7 @@ static void app_audio(int32_t *out, uint32_t n)
         if (++sync_n > 16u && a > sync_err_most) sync_err_most = a;
     }
     for (i = 0; i < n; i++) mono[i] = 0;
+    scat_keys_block(n);                         /* SPLIT: the run's next sixteenth, if it falls in this block */
     scat_fn(mono, n);
     for (i = 0; i < n; i++) send_bus[i] = (mono[i] * SCAT_SEND) >> 8;
     for (i = 0; i < n; i++) {                   /* gently round off what would clip */
@@ -140,7 +142,7 @@ static void scat_build(uint32_t new_phrase)
     scat_chop(t, set.sc_chop, set.sc_arr);
     scat_use(t);
     take_on = !take_on;
-    scat_keys(set.sc_flow == SCAT_FLOW_KEYS);
+    scat_keys(set.sc_flow == SCAT_FLOW_KEYS || set.sc_flow == SCAT_FLOW_SPLIT);
     scat_keys_config(set.sc_lang, (uint32_t)set.sc_phrase * 7u + 1u, set.sc_wild, set.sc_scatty, set.sc_poetry);
     if (new_phrase) scat_keys_reset();          /* KEYS: a new phrase forgets the lines and their rhymes */
 }
@@ -218,7 +220,8 @@ static void draw_page(void)
     } else if (page == PAGE_WORDS) {
         p = put_text(s, "POETRY ");
         p = put_int(p, set.sc_poetry);
-        p = put_text(p, set.sc_flow == SCAT_FLOW_KEYS ? "  FLOW KEYS" : set.sc_flow == SCAT_FLOW_RAP_ON ? "  FLOW RAP" : "  FLOW SCAT");
+        p = put_text(p, set.sc_flow == SCAT_FLOW_SPLIT ? "  FLOW SPLIT" : set.sc_flow == SCAT_FLOW_KEYS ? "  FLOW KEYS" :
+                        set.sc_flow == SCAT_FLOW_RAP_ON ? "  FLOW RAP" : "  FLOW SCAT");
         *p = 0;
         line(64, s, C_WHITE);
         p = put_text(s, "BEAT ");
@@ -510,9 +513,13 @@ static void app_main(void)
             beat_dirty = 0;
             scat_beat(run_on, (uint32_t)set.sc_beat * 1638u, set.sc_pattern);
         }
-        if (set.sc_flow == SCAT_FLOW_KEYS ? scat_keys_next() != next_drawn : next_drawn != 0xFFFFFFFFu) {   /* what's sung, or the rhyme due, big */
-            next_drawn = set.sc_flow == SCAT_FLOW_KEYS ? scat_keys_next() : 0xFFFFFFFFu;
-            draw_title(next_drawn);
+        {
+            uint32_t keys_flow = set.sc_flow == SCAT_FLOW_KEYS || set.sc_flow == SCAT_FLOW_SPLIT;
+            scat_keys_split(set.sc_flow == SCAT_FLOW_SPLIT ? (uint32_t)((int32_t)KEY0 + 12 * (int8_t)set.oct) + 12u : 0u);   /* SPLIT: the bottom octave runs */
+            if (keys_flow ? scat_keys_next() != next_drawn : next_drawn != 0xFFFFFFFFu) {   /* what's sung, or the rhyme due, big */
+                next_drawn = keys_flow ? scat_keys_next() : 0xFFFFFFFFu;
+                draw_title(next_drawn);
+            }
         }
         if ((phrase_dirty || chop_dirty) && !scat_busy()) {
             uint32_t t0 = fm1_ticks();
