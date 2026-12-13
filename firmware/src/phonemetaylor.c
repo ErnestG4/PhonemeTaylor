@@ -15,8 +15,9 @@
  *              a rhyme to it is due: a press then rhymes
  *   EDIT       the voice's knobs (KNOB 1 tone depth, 2 vocal tract, 3 how scat-like, 4 tuning; ALGORITHM smooth or stepped; PRESETS
  *              the language), then the words' (KNOB 1 poetry, 2 flow: scat, rap, or keys (each press the next syllable, held while the
- *              key is), or split (the bottom octave runs the rapper on the clock at that key's pitch, the keys above tap as in
- *              keys), 3 the beat's level, 4 its pattern; ALGORITHM the vocabulary: the voice's own words or a rapper's; PRESETS a new
+ *              key is), or split (white keys F to F run the rapper on the clock at that key's pitch, G to G tap as in keys; the
+ *              black keys below are breath, land it, double time, lay back and scat, those above the rhyme vowels AH EE OO OH AY EYE:
+ *              press for a new rhyme on it, hold to rhyme everything on it), 3 the beat's level, 4 its pattern; ALGORITHM the vocabulary: the voice's own words or a rapper's; PRESETS a new
  *              phrase), then back
  *   FX         the knobs become: KNOB 1 echo time (in sixteenths), 2 echo feedback, 3 echo level, 4 reverb level; ALGORITHM reverb decay
  *   PLAY       the transport: the phrase runs from the top of the bar and keeps time, keys or not, and the beat plays
@@ -166,6 +167,9 @@ static void stop(uint32_t note) { if (!hold) request(REQ_SCAT_OFF, note, 0, 0); 
 #define C_ACC RGB(255, 120, 190)                /* a lipstick pink */
 #define C_KEY RGB(210, 210, 210)
 #define C_SOFT RGB(120, 120, 120)
+#define C_RUN RGB(140, 185, 255)                /* SPLIT: run keys, a pale blue */
+#define C_CTRL RGB(230, 160, 40)                /* the flow's controls, amber */
+#define C_VOW RGB(70, 190, 110)                 /* the rhyme vowels, green */
 #define KEY0 53u                                /* key 0 = F3 */
 static int black(uint32_t note) { return (0x54Au >> (note % 12u)) & 1u; }
 static char *put_text(char *p, const char *a) { while (*a) *p++ = *a++; return p; }
@@ -180,18 +184,28 @@ static char *put_int(char *p, int32_t v)
 }
 static char *put_signed(char *p, int32_t v) { if (v >= 0) *p++ = '+'; return put_int(p, v); }
 static void line(uint32_t y, const char *s, uint16_t colour) { draw_text_box(0, y, 240, &FONT_S, s, colour, 1); }
+/* The keys on screen; in SPLIT tinted by what each does: run keys pale blue, tap keys white, the flow's controls amber, the vowels green
+ * (lit: pink). The FM-1's own key lights are only on or off. */
+static uint32_t keys_split_drawn;
+static uint16_t key_colour(uint32_t k, uint32_t is_lit)
+{
+    uint32_t role = scat_split_role((int32_t)k);
+    if (is_lit) return C_ACC;
+    if (!keys_split_drawn) return black(KEY0 + k) ? C_BLACK : C_KEY;
+    return role == SCAT_ROLE_RUN ? C_RUN : role == SCAT_ROLE_TAP ? C_KEY : role >= SCAT_ROLE_AH ? C_VOW : C_CTRL;
+}
 static void draw_keys(uint32_t lit)
 {
     uint32_t k, w = 0;
     cv_begin(240, 48, C_BLACK);
     for (k = 0; k < 27u; k++)
         if (!black(KEY0 + k)) {
-            cv_rect(8 + (int32_t)w * 14, 0, 13, 48, lit >> k & 1u ? C_ACC : C_KEY);
+            cv_rect(8 + (int32_t)w * 14, 0, 13, 48, key_colour(k, lit >> k & 1u));
             w++;
         }
     for (k = 0, w = 0; k < 27u; k++)
         if (black(KEY0 + k))
-            cv_rect(8 + (int32_t)w * 14 - 5, 0, 9, 28, lit >> k & 1u ? C_ACC : C_BLACK);
+            cv_rect(8 + (int32_t)w * 14 - 5, 0, 9, 28, key_colour(k, lit >> k & 1u));
         else
             w++;
     cv_blit(0, 150);
@@ -375,7 +389,7 @@ static int32_t clamp(int32_t v, int32_t lo, int32_t hi) { return v < lo ? lo : v
 
 static void app_main(void)
 {
-    uint32_t beat_dirty = 1, beat_was = 0, next_drawn = 0xFFFFFFFEu, laid_bpm10 = 0;
+    uint32_t beat_dirty = 1, beat_was = 0, next_drawn = 0xFFFFFFFEu, laid_bpm10 = 0, label_role = SCAT_ROLES, label_at = 0, label_shown = 0;
     uint32_t prev = 0, k, t_change = 0, dirty = 0, page_drawn = 1, lit_drawn = ~0u, run_drawn = ~0u, load_at = 0, fx_page = 0, phrase_dirty = 0, chop_dirty = 0;
     uint8_t held[27] = {0};
     uint32_t held_note[4] = {0, 0, 0, 0};       /* every note hold may still be sounding */
@@ -407,9 +421,16 @@ static void app_main(void)
         down = keys & ~prev;
         up = prev & ~keys;
         prev = keys;
-        for (k = 0; k < 27u; k++) {
-            if (down >> k & 1u) { held[k] = (uint8_t)(base + k); held_note[held[k] >> 5] |= 1u << (held[k] & 31u); play(held[k], 100); midi_send(0x90u, held[k], 100); }
-            if (up >> k & 1u) { stop(held[k]); midi_send(0x80u, held[k], 0); }
+        {
+            uint32_t pass;                      /* SPLIT: the control keys first, so a chord's vowel or control shapes its syllable */
+            for (pass = 0; pass < 2u; pass++)
+                for (k = 0; k < 27u; k++) {
+                    uint32_t ctl = set.sc_flow == SCAT_FLOW_SPLIT && scat_split_role((int32_t)k) >= SCAT_ROLE_BREATH;
+                    if (ctl != !pass) continue;
+                    if (down >> k & 1u) { held[k] = (uint8_t)(base + k); held_note[held[k] >> 5] |= 1u << (held[k] & 31u); play(held[k], 100); midi_send(0x90u, held[k], 100); }
+                    if (ctl && down >> k & 1u) { label_role = scat_split_role((int32_t)k); label_at = fm1_ms; label_shown = 0; }   /* its name, briefly */
+                    if (up >> k & 1u) { stop(held[k]); midi_send(0x80u, held[k], 0); }
+                }
         }
         b = fm1_input_edges(&rel);
         if (b & (1u << BTN_OCT_DOWN) && (int8_t)set.oct > -2) { set.oct = (uint8_t)((int8_t)set.oct - 1); dirty = 1; page_drawn = 1; t_change = fm1_ms; }
@@ -515,8 +536,18 @@ static void app_main(void)
         }
         {
             uint32_t keys_flow = set.sc_flow == SCAT_FLOW_KEYS || set.sc_flow == SCAT_FLOW_SPLIT;
-            scat_keys_split(set.sc_flow == SCAT_FLOW_SPLIT ? (uint32_t)((int32_t)KEY0 + 12 * (int8_t)set.oct) + 12u : 0u);   /* SPLIT: the bottom octave runs */
-            if (keys_flow ? scat_keys_next() != next_drawn : next_drawn != 0xFFFFFFFFu) {   /* what's sung, or the rhyme due, big */
+            scat_keys_split(set.sc_flow == SCAT_FLOW_SPLIT ? (uint32_t)((int32_t)KEY0 + 12 * (int8_t)set.oct) : 0u);   /* SPLIT: the layout starts at the bottom key */
+            if (label_role < SCAT_ROLES) {      /* a control just pressed: its name, in its colour, for 0.7 s */
+                if (fm1_ms - label_at < 700u) {
+                    if (!label_shown) {
+                        draw_text_box(0, 6, 240, &FONT_L, scat_role_name(label_role), label_role >= SCAT_ROLE_AH ? C_VOW : C_CTRL, 1);
+                        label_shown = 1;
+                    }
+                } else {
+                    label_role = SCAT_ROLES;
+                    next_drawn = 0xFFFFFFFEu;   /* back to the syllable */
+                }
+            } else if (keys_flow ? scat_keys_next() != next_drawn : next_drawn != 0xFFFFFFFFu) {   /* what's sung, or the rhyme due, big */
                 next_drawn = keys_flow ? scat_keys_next() : 0xFFFFFFFFu;
                 draw_title(next_drawn);
             }
@@ -528,9 +559,14 @@ static void app_main(void)
             phrase_dirty = chop_dirty = 0;
         }
 
-        for (k = 0; k < 27u; k++) {
-            if (prev >> k & 1u) lit |= 1u << k;
-            fm1_led_key(KEY_LED(k), prev >> k & 1u);
+        {
+            uint32_t vowel = set.sc_flow == SCAT_FLOW_SPLIT ? scat_keys_vowel() : SCAT_ROLES, on;   /* SPLIT: the rhyme vowel now, lit */
+            if ((set.sc_flow == SCAT_FLOW_SPLIT) != keys_split_drawn) { keys_split_drawn = set.sc_flow == SCAT_FLOW_SPLIT; lit_drawn = ~0u; }
+            for (k = 0; k < 27u; k++) {
+                on = (prev >> k & 1u) || (vowel < SCAT_ROLES && scat_split_role((int32_t)k) == vowel);
+                if (on) lit |= 1u << k;
+                fm1_led_key(KEY_LED(k), on);
+            }
         }
         fm1_led_key(BTN_OCT_DOWN, (int8_t)set.oct < 0);
         fm1_led_key(BTN_OCT_UP, (int8_t)set.oct > 0);

@@ -96,9 +96,14 @@ static void keys_press(uint32_t from_run);
 // started between sixteenths and the next is too close; run_line_min: syllables before this line may breathe at a bar's end (6 a bar,
 // 14 two); beat_fill: the run just breathed, the beat answers.
 static volatile uint32_t ks_split;
-static uint32_t run_ctx, run_skip, run_line_min = 6u;
+static uint32_t run_ctx, run_skip, run_line_min = 6u, run_rest, run_pending, run_pending_at;
+// SPLIT's controls: a breath asked for, a rhyme to land, double time, lay back, scat (held), a new rhyme vowel to start, a vowel stacked
+// (held; ks_stack the syllable everything rhymes with), and the vowel of the rhyme sound now (for the keys' lights).
+static volatile uint32_t ks_breath, ks_land, ks_double, ks_lay, ks_scat, ks_vowel_next = SCAT_ROLES, ks_vowel_held = SCAT_ROLES,
+                         ks_vowel_now = SCAT_ROLES;
+static uint32_t ks_stack = SCAT_REST;   // (the stack's first syllable: its anchor)
 static volatile uint32_t beat_fill;
-static void run_step(uint32_t step);
+static void run_step(uint32_t step, uint32_t lead);   // lead: frames from now until the step
 // Run keys down (flash: the render in RAM may call nothing, so the run is stepped from scat_keys_block, before each block).
 static uint32_t runners_cold(void)
 {
@@ -528,11 +533,67 @@ void scat_keys_reset(void)
 void scat_keys_repeat(uint32_t on) { ks_repeat = on; }
 void scat_keys_split(uint32_t note) { ks_split = note; }
 
+static const uint8_t SPLIT_ROLE[27] = {
+    SCAT_ROLE_RUN, SCAT_ROLE_BREATH, SCAT_ROLE_RUN, SCAT_ROLE_LAND, SCAT_ROLE_RUN, SCAT_ROLE_DOUBLE, SCAT_ROLE_RUN,   // F F# G G# A A# B
+    SCAT_ROLE_RUN, SCAT_ROLE_LAYBACK, SCAT_ROLE_RUN, SCAT_ROLE_SCAT, SCAT_ROLE_RUN, SCAT_ROLE_RUN,                  // C C# D D# E F
+    SCAT_ROLE_AH, SCAT_ROLE_TAP, SCAT_ROLE_EE, SCAT_ROLE_TAP, SCAT_ROLE_OO, SCAT_ROLE_TAP, SCAT_ROLE_TAP,            // F# G G# A A# B C
+    SCAT_ROLE_OH, SCAT_ROLE_TAP, SCAT_ROLE_AY, SCAT_ROLE_TAP, SCAT_ROLE_TAP, SCAT_ROLE_EYE, SCAT_ROLE_TAP};          // C# D D# E F F# G
+static const char *const ROLE_NAMES[SCAT_ROLES] = {"RUN", "TAP", "BREATH", "LAND IT", "DOUBLE", "LAY BACK", "SCAT",
+                                                   "AH", "EE", "OO", "OH", "AY", "EYE"};
+uint32_t scat_split_role(int32_t key) { return key < 0 ? SCAT_ROLE_RUN : key > 26 ? SCAT_ROLE_TAP : SPLIT_ROLE[key]; }
+const char *scat_role_name(uint32_t role) { return role < SCAT_ROLES ? ROLE_NAMES[role] : ""; }
+uint32_t scat_keys_vowel(void) { return ks_vowel_now; }
+
+// The vowel keys, as each kit labels vowels: English by vowel group (family >> 3: aa, iy, uw, ow, ey, ay), Mandarin by its rhyme family
+// (a, i, u, o/e, ei, ai).
+static const uint8_t VOWEL_EN[6] = {0, 10, 14, 11, 8, 5}, VOWEL_ZH[6] = {0, 16, 24, 8, 9, 1};
+static uint32_t has_vowel(const scat_kit *k, uint32_t s, uint32_t v, uint32_t tonal)
+{
+    return tonal ? k->syl[s].family == VOWEL_ZH[v] : (uint32_t)(k->syl[s].family >> 3) == VOWEL_EN[v];
+}
+static uint32_t vowel_of(const scat_kit *k, uint32_t s, uint32_t tonal)
+{
+    uint32_t v;
+    for (v = 0; v < 6u; v++) if (has_vowel(k, s, v, tonal)) return SCAT_ROLE_AH + v;
+    return SCAT_ROLES;
+}
+
+// A control key down or up (SPLIT; from scat_on and scat_off).
+static void control(uint32_t role, uint32_t down)
+{
+    switch (role) {
+    case SCAT_ROLE_BREATH:                      // end the line now: sing out, rest two sixteenths, and the beat answers
+        if (!down) break;
+        ks_breath = 1;
+        run_rest = 2u;
+        beat_fill = 1;
+        if (ks_state == KS_HOLD) { ks_state = KS_RELEASE; ks_up_at = ks_clock; }
+        break;
+    case SCAT_ROLE_LAND: if (down) ks_land = 1; break;
+    case SCAT_ROLE_DOUBLE: ks_double = down; break;
+    case SCAT_ROLE_LAYBACK: ks_lay = down; break;
+    case SCAT_ROLE_SCAT: ks_scat = down; break;
+    default:
+        if (role < SCAT_ROLE_AH || role >= SCAT_ROLES) break;
+        if (down) { ks_vowel_next = role; ks_vowel_held = role; ks_vowel_now = role; }
+        else if (ks_vowel_held == role) { ks_vowel_held = SCAT_ROLES; ks_stack = SCAT_REST; }
+    }
+}
+
 // Before each block of sound (from whoever calls scat_render, outside it): if a sixteenth starts within the next n frames, the run takes
 // that step now, up to a block early (the render, in RAM, can't call out to do it on the frame).
+// DOUBLE TIME: the run also steps half way through each sixteenth (the same step, flagged 0x100), so the flow runs in thirty-seconds.
 void scat_keys_block(uint32_t n)
 {
-    if (keys_mode && take && runners_cold() && (step_q8 >> 8) < n) run_step((step_at + 1u) % SCAT_STEPS);
+    uint32_t until = step_q8 >> 8, half = ((tick_q8 * 2u) >> 8) / 2u;
+    if (!keys_mode || !take) return;
+    if (run_pending && (int32_t)(run_pending_at - ks_clock) < (int32_t)n) {   // a laid-back syllable due in this block
+        run_pending = 0;
+        if (runners_cold()) keys_press(1);
+    }
+    if (!runners_cold()) { run_pending = 0; return; }
+    if (until < n) run_step((step_at + 1u) % SCAT_STEPS, until);
+    else if (ks_double && until > half && until - half < n) run_step(step_at | 0x100u, until - half);
 }
 void scat_bend(int32_t d8) { bend_d8 = d8; }
 uint32_t scat_keys_sung(uint32_t *how, uint32_t *count) { if (how) *how = ks_how; if (count) *count = ks_total; return ks_cur; }
@@ -688,7 +749,8 @@ void scat_on(uint32_t note, int32_t d8, int32_t level)
 {
     uint32_t v, pick = 0;
     int32_t base = ((int32_t)note - 69) * 8 + d8;
-    uint32_t run = keys_mode && take && ks_split && note < ks_split;
+    uint32_t role = keys_mode && ks_split ? scat_split_role((int32_t)note - (int32_t)ks_split) : SCAT_ROLE_TAP, run = role == SCAT_ROLE_RUN;
+    if (role >= SCAT_ROLE_BREATH) { control(role, 1); return; }   // (a control key sings nothing)
     if (keys_mode && take) {
         if (!run) keys_press(0);
         else if (!runners_cold()) {                  // the run starts: a syllable now, then the flow from the next sixteenth (unless it's too close)
@@ -725,7 +787,8 @@ found:
 
 void scat_off(uint32_t note)
 {
-    uint32_t v;
+    uint32_t v, role = keys_mode && ks_split ? scat_split_role((int32_t)note - (int32_t)ks_split) : SCAT_ROLE_TAP;
+    if (role >= SCAT_ROLE_BREATH) { control(role, 0); return; }
     if (keys_mode && ks_state == KS_HOLD) {
         uint32_t held = 0;
         for (v = 0; v < SCAT_VOICES; v++)
@@ -1347,6 +1410,23 @@ static uint32_t ks_pick_rhyme(const scat_kit *k, const uint8_t *often, rng_t *r,
     return SCAT_REST;
 }
 
+// A stressed syllable with vowel key v (0 .. 5), as the words say it most: a new rhyme sound chosen from the keys.
+static uint32_t ks_pick_vowel(const scat_kit *k, const uint8_t *often, rng_t *r, uint32_t v, uint32_t tonal, uint32_t scatty)
+{
+    uint32_t s, total = 0, x;
+    for (s = 0; s < k->n; s++) if (has_vowel(k, s, v, tonal) && !weak(k, s)) total += ks_weight(k, often, s, scatty);
+    if (!total) return SCAT_REST;
+    x = rng_below(r, total);
+    for (s = 0; s < k->n; s++) {
+        uint32_t w;
+        if (!has_vowel(k, s, v, tonal) || weak(k, s)) continue;
+        w = ks_weight(k, often, s, scatty);
+        if (x < w) return s;
+        x -= w;
+    }
+    return SCAT_REST;
+}
+
 // The words flowing on: the words' followers of the last syllable (WILD: now and then any syllable).
 static uint32_t ks_pick_flow(const scat_kit *k, const ks_config *c, const scat_next (*next)[SCAT_NEXT_K], rng_t *r, uint32_t prev)
 {
@@ -1386,7 +1466,7 @@ static void keys_press(uint32_t from_run)
     const scat_kit *k = take->kit;
     const ks_config *c = ks_cfg && ks_cfg->kit == k ? ks_cfg : &fallback;   // (a voice change still on its way: the voice's own words)
     const scat_next (*next)[SCAT_NEXT_K] = c == &fallback ? k->next : c->next;
-    uint32_t v, held = 0, gap = (tick_q8 * 4u) >> 8, s = SCAT_REST, how = SCAT_HOW_FLOW, i, now = ks_clock, gen = 0;
+    uint32_t v, held = 0, gap = (tick_q8 * 4u) >> 8, s = SCAT_REST, how = SCAT_HOW_FLOW, i, now = ks_clock, gen = 0, stacked = 0;
     int32_t tn;
     rng_t r;
     r.s = ks_rng;
@@ -1395,7 +1475,7 @@ static void keys_press(uint32_t from_run)
         held = ks_state == KS_HOLD;
         gap = (tick_q8 * 5u) >> 8;
     }
-    if (!held && ks_count && now - ks_up_at >= gap) {    // half a beat with no key down (or the run's breath): a new line
+    if (ks_count && (ks_breath || (!held && now - ks_up_at >= gap))) {   // half a beat with no key down, the run's breath, or BREATH: a new line
         if (ks_strong < k->n && ks_strong_how != SCAT_HOW_RHYME)   // its last stressed syllable can be answered (a rhyme already is)
             ks_anchor_add(ks_strong, ks_strong_at, 2u, 0u);
         ks_strong = SCAT_REST;
@@ -1405,13 +1485,49 @@ static void keys_press(uint32_t from_run)
         run_line_min = rng_below(&r, 2u) ? 6u : 14u;   // the run's next line: one bar or two
         ks_chain[0] = ks_chain[1] = SCAT_REST;
     }
+    ks_breath = 0;
     if (ks_repeat && ks_cur != SCAT_REST && ks_cur < k->n) {
         s = ks_cur;
         how = SCAT_HOW_REPEAT;
         tn = ks_tone;
     } else {
         uint32_t a, p;
-        if (ks_chain[0] != SCAT_REST && ks_chain[0] < k->n &&
+        if (ks_scat) {                          // SCAT held: open syllables a scat singer would use, no words, no rhymes
+            ks_config sc = *c;
+            sc.wild = 20u;
+            sc.scatty = 20u;
+            s = ks_pick_flow(k, &sc, next, &r, ks_cur);
+        } else if (ks_vowel_next < SCAT_ROLES || (ks_vowel_held < SCAT_ROLES && ks_stack == SCAT_REST)) {
+            uint32_t vk = ks_vowel_next < SCAT_ROLES ? ks_vowel_next : ks_vowel_held;   // a vowel key: a new rhyme sound starts here,
+            ks_vowel_next = SCAT_ROLES;                                                // and the old ones are dropped
+            for (i = 0; i < KS_ANCHORS; i++) ks_anchors[i].syl = SCAT_REST;
+            ks_chain[0] = ks_chain[1] = SCAT_REST;
+            s = ks_pick_vowel(k, c->often, &r, vk - SCAT_ROLE_AH, c->tonal, c->scatty);
+            if (s != SCAT_REST) {
+                how = SCAT_HOW_RHYME;
+                if (ks_vowel_held == vk) ks_stack = s;
+            }
+        } else if (ks_vowel_held < SCAT_ROLES && ks_stack < k->n) {
+            // A vowel held: every syllable on that vowel, the endings free ("droid noise void boys"), kept varied by freshness.
+            s = ks_pick_vowel(k, c->often, &r, ks_vowel_held - SCAT_ROLE_AH, c->tonal, c->scatty);
+            if (s != SCAT_REST) { how = SCAT_HOW_RHYME; stacked = 1; }
+        } else if (ks_land) {                   // LAND IT: rhyme with the anchor most due now, or failing that the latest
+            ks_land = 0;
+            p = most_due(c, now, &a);
+            if (!p) {
+                uint32_t latest = 0;
+                for (i = 0, a = KS_ANCHORS; i < KS_ANCHORS; i++)
+                    if (ks_anchors[i].syl != SCAT_REST && (a == KS_ANCHORS || ks_anchors[i].at - latest < 0x80000000u)) { a = i; latest = ks_anchors[i].at; }
+            }
+            if (a < KS_ANCHORS) {
+                s = ks_pick_rhyme(k, c->often, &r, ks_anchors[a].syl, 2u, c->scatty);
+                if (s != SCAT_REST) {
+                    how = SCAT_HOW_RHYME;
+                    gen = ks_anchors[a].gen + 1u;
+                    ks_anchors[a].answered = now | 1u;
+                }
+            }
+        } else if (ks_chain[0] != SCAT_REST && ks_chain[0] < k->n &&
             rng_below(&r, 256u) < (c->style->pair > 64u ? ((uint32_t)c->style->pair - 64u) * 3u : 0u) * c->poetry / 20u) {
             s = ks_pick_rhyme(k, c->often, &r, ks_chain[0], 0u, c->scatty);   // the vowel that followed the partner
             how = SCAT_HOW_VOWEL;
@@ -1444,7 +1560,8 @@ static void keys_press(uint32_t from_run)
         ks_anchor *an = &ks_anchors[i];
         if (an->syl != SCAT_REST && an->line == ks_line && an->open < 2u) an->follow[an->open++] = (uint16_t)s;
     }
-    if (how == SCAT_HOW_RHYME) ks_anchor_add(s, now, 0u, gen);   // a rhyme can be answered in turn
+    if (how == SCAT_HOW_RHYME && !stacked) ks_anchor_add(s, now, 0u, gen);   // a rhyme can be answered in turn (a stack has one anchor)
+    if (how == SCAT_HOW_RHYME && s < k->n && vowel_of(k, s, c->tonal) < SCAT_ROLES) ks_vowel_now = vowel_of(k, s, c->tonal);
     ks_rng = r.s;
     if (s < k->n) {
         const scat_syl *y = &k->syl[s];
@@ -1463,26 +1580,30 @@ static void keys_press(uint32_t from_run)
     }
 }
 
-// SPLIT: the run, at each sixteenth while a run key is down (from the render, between blocks of sound). A held tap key holds its own
+// SPLIT: the run, at each sixteenth while a run key is down (from scat_keys_block, before the block the sixteenth falls in). A held tap key holds its own
 // syllable and the run waits. Otherwise the learned rap flow says whether a syllable starts here; a line that has run its bar or two rests
 // through the bar's last three sixteenths, so lines end just before the bar line and their rhymes fall bar to bar; and a rest sings the
 // syllable out.
-static void run_step(uint32_t step)
+static void run_step(uint32_t step, uint32_t lead)
 {
-    uint32_t v, taps = 0, onset, in_bar = step & 15u;
+    uint32_t v, taps = 0, onset, in_bar = step & 15u, half = step >> 8;
     rng_t r;
     for (v = 0; v < SCAT_VOICES; v++) taps += voice[v].on && voice[v].target && !voice[v].up && !voice[v].run;
     if (run_skip || taps) { run_skip = 0; run_ctx = (run_ctx << 1 | 1u) & 15u; return; }
     r.s = ks_rng;
-    if (in_bar >= 13u && ks_count >= run_line_min) onset = 0;
+    if (run_rest) { run_rest--; onset = 0; }   // BREATH asked for a rest
+    else if (in_bar >= 13u && ks_count >= run_line_min) onset = 0;
     else onset = rng_below(&r, 255u) < SCAT_FLOW_RAP[run_ctx & 15u];
     ks_rng = r.s;
     run_ctx = (run_ctx << 1 | onset) & 15u;
-    if (onset) keys_press(1);
+    if (onset && ks_lay) {                      // LAY BACK: the syllable comes three eighths of a sixteenth late
+        run_pending = 1;
+        run_pending_at = ks_clock + lead + ((tick_q8 * 2u) >> 8) * 3u / 8u;
+    } else if (onset) keys_press(1);
     else if (ks_state == KS_HOLD) {
         ks_state = KS_RELEASE;
         ks_up_at = ks_clock;
-        if (in_bar == 13u) beat_fill = 1;
+        if (in_bar == 13u && !half) beat_fill = 1;
     }
 }
 

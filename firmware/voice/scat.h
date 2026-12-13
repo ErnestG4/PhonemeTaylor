@@ -104,11 +104,18 @@ void scat_keys_config(uint32_t language, uint32_t seed, uint32_t wild, uint32_t 
 uint32_t scat_keys_next(void);
 uint32_t scat_keys_sung(uint32_t *how, uint32_t *count);   // count (if not 0): syllables chosen so far
 void scat_keys_repeat(uint32_t on);
-// SPLIT (main loop, whenever it changes, e.g. with the octave): notes below this one run the rapper (0: no split, every key taps). While a
-// run key is down the rapper raps on its own, at that key's pitch, one sixteenth at a time by the learned rap flow, in lines of one or two
-// bars that breathe before the bar line; the press-time rhymes choose every syllable. A tap key held meanwhile holds its own syllable and
-// pauses the run until it's let go.
+// SPLIT (main loop, whenever it changes, e.g. with the octave): the note of the split keyboard's bottom key, an F (0: no split, every key
+// taps). Its 27 keys, as scat_split_role gives them: the white keys F to F run the rapper, G to G tap; the black keys under the run are the
+// flow's controls (breath, land it, double time, lay back, scat), those under the taps the rhyme vowels (press: a new rhyme on that vowel;
+// hold: every syllable rhymes on it). Notes below the keyboard run, above it tap. While a run key is down the rapper raps on its own, at
+// that key's pitch, one sixteenth at a time by the learned rap flow, in lines of one or two bars that breathe before the bar line; the
+// press-time rhymes choose every syllable. A tap key held meanwhile holds its own syllable and pauses the run until it's let go.
 void scat_keys_split(uint32_t note);
+enum { SCAT_ROLE_RUN, SCAT_ROLE_TAP, SCAT_ROLE_BREATH, SCAT_ROLE_LAND, SCAT_ROLE_DOUBLE, SCAT_ROLE_LAYBACK, SCAT_ROLE_SCAT,
+       SCAT_ROLE_AH, SCAT_ROLE_EE, SCAT_ROLE_OO, SCAT_ROLE_OH, SCAT_ROLE_AY, SCAT_ROLE_EYE, SCAT_ROLES };
+uint32_t scat_split_role(int32_t key);  // key: 0 .. 26 up from the bottom F
+const char *scat_role_name(uint32_t role);
+uint32_t scat_keys_vowel(void);         // the vowel key (SCAT_ROLE_AH ..) of the rhyme sound now, or SCAT_ROLES
 void scat_keys_block(uint32_t n);        // call before each scat_render(out, n): the run's next step, if it falls in this block
 void scat_bend(int32_t d8);             // pitch bend, in eighths of a semitone, for every voice
 void scat_off(uint32_t note);

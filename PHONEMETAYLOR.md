@@ -10,8 +10,8 @@ birds and the bird beat; this keeps the voice, the effects and the clock. The bi
 birds; this one has a beat made of the voice itself (below).
 
 The package is `build/phonemetaylor.fwsc`: 612,235 bytes, identity `FM-1_970` (DemBoids is `FM-1_960`, so the installer's report says which
-one is on the unit), SHA-256 `f580ca7d108830cf7b4bcab04690376eca3281d3576da8f17dda83c9309af444`.
-Flash: 234,144 of 581,564 bytes used, about 350 KB free for more voices and bigger kits. Its settings are its own: installing it over DemBoids,
+one is on the unit), SHA-256 `1698bca1d839b39f1bf938a1a70839aa6af1f2cf15ef5c632675bf60d308bedf`.
+Flash: 236,576 of 581,564 bytes used, about 350 KB free for more voices and bigger kits. Its settings are its own: installing it over DemBoids,
 or back, starts each from its defaults.
 
 **Not yet on hardware.** Every test so far is in the emulator and on the host, below. Phrase numbers give different phrases from the DemBoids
@@ -122,13 +122,26 @@ private demos `c01`–`c03` (each rap voice in KEYS, with a text file marking th
 Across all the flows, the words are fresher too: a syllable said in the last six weighs a third as much wherever words are picked (only the
 same syllable: a near-homophone is a rhyme), so phrases repeat less without losing rhymes.
 
-## SPLIT: run the rapper, or tap it
+## SPLIT: run the rapper, tap it, and steer it
 
-FLOW **SPLIT** is KEYS with the keyboard split (2026-12-13). The **bottom octave runs the rapper**: hold a key there and it raps on its own,
-on the clock's sixteenths, at that key's pitch, one sixteenth at a time by the learned rap flow, with the press-time rhymes choosing every
-syllable. Let go and it breathes. **The keys above tap**, exactly as KEYS: a syllable a press, its vowel held while the key is down. While
-the rapper runs, a tap breaks in with its own syllable and holds it; the run carries on when you let go. Several run keys sing the run in
-harmony. OCT moves the split with the keyboard; MIDI notes below it run too.
+FLOW **SPLIT** (2026-12-13) turns the keyboard into a rapper's controls. The white keys are split half and half: **F3 to F4 run the
+rapper**, **G4 to G5 tap**; the black keys are controls, **the flow's under the run and the rhyme vowels under the taps**. On screen the
+keyboard is tinted to match (run keys pale blue, taps white, flow controls amber, vowels green); a control's name flashes on the title when
+pressed, and the key lights show what's held and which vowel the rhyme is on now. OCT moves the whole layout; MIDI notes do the same things
+(below the layout they run, above it they tap).
+
+| Keys | What they do |
+| --- | --- |
+| White F3–F4 (run) | Hold one and the rapper raps by itself on the clock's sixteenths at that key's pitch, by the learned rap flow, the press-time rhymes choosing every syllable. Let go and it breathes. Several sing the run in harmony |
+| White G4–G5 (tap) | As KEYS: a syllable a press, its vowel held while the key is down. A held tap breaks into a run and holds it; the run carries on when you let go |
+| F#3 **BREATH** | End the line now: the syllable sings out, the run rests two sixteenths, the beat answers, and the line's last stressed syllable becomes something to rhyme with |
+| G#3 **LAND IT** | The next syllable rhymes with the anchor most due, or the latest one, wherever it falls |
+| A#3 **DOUBLE** (hold) | The run steps in thirty-seconds: about twice the syllables |
+| C#4 **LAY BACK** (hold) | The run's syllables come three eighths of a sixteenth late, behind the beat |
+| D#4 **SCAT** (hold) | Open scat syllables, no words and no rhymes |
+| F#4 G#4 A#4 C#5 D#5 F#5 **AH EE OO OH AY EYE** | Press: the old rhymes are dropped and the next syllable starts a new rhyme on that vowel. Hold: every syllable rhymes on it, the endings free ("droid noise void boys"). Mandarin maps them to its rhyme families a, i, u, o/e, ei, ai |
+
+In a chord, the controls act first, so a vowel or a control pressed with a key shapes that key's syllable.
 
 - **Lines** run a bar or two, chosen at random, and breathe through the last three sixteenths before the bar line, so line ends, and the
   rhymes that answer them, fall bar to bar on the beat.
@@ -137,9 +150,11 @@ harmony. OCT moves the split with the keyboard; MIDI notes below it run too.
   its next favoured distance (otherwise two or three syllables in one window would all rhyme).
 - A run's syllables can land up to one block (5.8 ms) early: the run is stepped before each block of sound, as key presses are.
 
-Sixteen bars held, 30 seeds, POETRY 20 (`tests/run_stats.py`): about 8.3 syllables a bar; 1.4 to 2.1 rhymes a bar, mostly at sixteenths 11 and
+A run alone, sixteen bars held, 30 seeds, POETRY 20 (`tests/run_stats.py`): about 8.3 syllables a bar; 1.4 to 2.1 rhymes a bar, mostly at sixteenths 11 and
 12 of the bar (just before the breath), with El-P's and DOOM's timings also at 3 and 4 (the half bar) and Aesop's spread across the bar;
-most chains of one rhyme last 1 to 3. Private demos `d01`-`d03`: each rap voice running eight bars over the beat.
+most chains of one rhyme last 1 to 3. With DOUBLE held, about 15 syllables a bar; with a vowel held, every syllable on it, varied (Aesop's
+voice holding EYE: rite, vice, tried, guy, life, five...); with SCAT, no rhymes. Private demos `d01`-`d03` (each rap voice running eight
+bars over the beat) and `e01`, `e02` (two bars each of a run alone, OO held, double time, lay back, scat and EYE held).
 
 ## Poetry
 
@@ -436,6 +451,7 @@ In the emulator with `FM1_STRICT=1` at 360 MHz, and on the host:
 | Vocabularies, with Aesop Rock's (2026-11-11) | 720 phrases (three voices, POETRY 0, 14 and 20, every flow, each word choice and one out of range) and KEYS lines with AESOP on both English voices under the sanitizers, clean. Private build in the emulator, ENGLISH voice, POETRY 20, rap flow, a three-note chord, eight new phrases: 6.6% worst block, phrase builds up to 18.3 ms, `WORDS  AESOP` on screen. With AESOP, 3 samples reached full scale at one moment (three voices on one loud syllable, through the effects); own words and EL-P peaked at 0.34–0.36 on the same script |
 | Vocabularies | 675 phrases (three voices, POETRY 0, 14 and 20, every flow, with and without EL-P) and KEYS lines on both English voices under the sanitizers, clean. The private build in the emulator: ENGLISH voice with EL-P's words at POETRY 20, rap flow, a chord, eight new phrases in a row: 6.6% worst block, phrase builds up to 17.7 ms, nothing at full scale, `WORDS  EL-P` on screen. Shareable build: unchanged apart from the code (no vocabulary in it) |
 | MIDI clock | Into the TRS jack in the emulator. 100 BPM after START: worst lock error 11 frames (0.25 ms). 123.7 BPM (pulses rounded to the ms) with PLAY pressed and START later: 36 frames (0.8 ms), tempo read as 123.7. A jump from 100 to 110 BPM under rap flow and a held note: 14 ms for the sixteenth of the jump, then back in; the phrase rebuilt for the new tempo; back to its own 92 BPM half a second after the clock stopped. 5.2% worst block. Dinghy's host MIDI test, with its 96 BPM clock and START/STOP, passes |
+| SPLIT's controls (2026-12-13) | 240 control sequences (every control alone, in chords with run and tap keys, vowels pressed and held, both voice sets and Mandarin, POETRY 0 and 20, beat on and off) under the sanitizers, clean. Emulator, rap build, DOOM's voice over the beat: OO held, breath, land it, double time, lay back and scat in turn over a held run: 9.3% worst block, nothing at full scale, the tinted keyboard and "OO" on screen; main build, ENGLISH: 9.0%. Dinghy's tests pass |
 | SPLIT (2026-12-13) | 360 run-and-tap sequences (run held, taps over runs, chords of run keys, every voice and word choice, POETRY 0, 14 and 20, beat on and off) under the sanitizers, clean. Emulator: rap build, DOOM's voice, run key held ten seconds with two taps over it, the transport and beat on: 9.6% worst block, nothing at full scale, FLOW SPLIT on screen; main build, ENGLISH: 11.1%. Dinghy's tests and the MIDI clock lock pass |
 | KEYS, press-time rhymes (2026-11-11) | 180 key sequences (steady eighths, fast sixteenths, chords; every voice and word choice; POETRY 0, 8, 14 and 20) under the sanitizers on both voice sets, clean. Emulator, rap build, DOOM's voice in KEYS over four lines: 10.3% worst block, nothing at full scale, the pink cue on screen 150 ms before each due press; main build, ENGLISH: 9.4%. Dinghy's tests pass |
 | KEYS lines (before press-time rhymes) | Three lines and a SEQ repeat in the emulator: 4.7% worst block, nothing at full scale, the next syllable on screen, line plans up to 16.9 ms in the main loop between presses; 30 key sequences under the sanitizers, clean |
@@ -472,7 +488,7 @@ release one day (see Licences). A **private build** replaces both with a voice s
 **The rap build** (`PT_PRIVATE_NAME=rap`, the study folder's `kit/`): three voices, each cut from one rapper's acapellas, **EL-P**, **AESOP**
 and **DOOM** on the VOICE page, each about 110 KB and nearly 1,000 syllables with its own line melody (Aesop's level with a small fall at the
 end, DOOM's drifting down and falling 2.5 semitones on a line's last syllable). On the WORDS page each voice speaks its own words, or either
-other rapper's: DOOM's voice in El-P's words, and so on. 562,716 of 581,564 bytes. The vocabularies on the ENGLISH voice measured above are in
+other rapper's: DOOM's voice in El-P's words, and so on. 566,424 of 581,564 bytes. The vocabularies on the ENGLISH voice measured above are in
 no build now (ENGLISH is in the main build, which has no rapper in it); the older `phonemetaylor-private.fwsc` (bea9bedb) still has them.
 
 The tools behind it work for any recordings with words, and are what your recordings will go through:
