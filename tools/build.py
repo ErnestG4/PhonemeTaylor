@@ -176,7 +176,8 @@ def build_app():
             raise SystemExit("DATA_FAMILY: 1..7 of A-Z 0-9")
         flags.append(f'-DDATA_FAMILY="{DATA_FAMILY}"')
     flags += os.environ.get("DINGHY_DEFS", "").split()   # (a test build: DINGHY_DEFS=-DFELUCCA_UAC=0 ./build.sh)
-    private = ["-DSCAT_PRIVATE_KIT=1", "-I" + str(Path(PRIVATE_KIT).resolve())] if PRIVATE_KIT else []
+    # (and the public voices' folder, so a private set can include MANDARIN and ENGLISH beside its own)
+    private = ["-DSCAT_PRIVATE_KIT=1", "-I" + str(Path(PRIVATE_KIT).resolve()), "-I" + str((FW / "voice").resolve())] if PRIVATE_KIT else []
     flags += private
     cmds = [("cc", "-c", FW / "crt0.S", "-o", OUT / "crt0.o"),
             ("cc", "-c", FW / "hal" / "fm1_vec.S", "-o", OUT / "fm1_vec.o"),
