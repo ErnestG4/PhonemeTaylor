@@ -601,6 +601,11 @@ PT_PRIVATE_KIT=../vocals/study/kit PT_PRIVATE_NAME=rap ./build.sh && ./build.sh 
 python3 -I tests/keys_rhyme_test.py ./scat_host_rap 2 0 20          # KEYS: where rhymes land (voice 2, its own words, POETRY 20)
 python3 -I tests/keys_rime_runs.py ./scat_host_rap 0                # KEYS: how long one rhyme sound runs
 python3 -I tests/clock_test.py build/phonemetaylor.fwsc build/phonemetaylor.elf 100   # MIDI clock lock in the emulator
+python3 -I tests/run_stats.py ./scat_host_rap 0 14          # SPLIT: a run held 16 bars (PT_VOCAB, PT_STYLE, PT_RARITY, PT_RAP to vary it)
+python3 -I tests/controls_test.py ./scat_host_rap 0         # SPLIT's controls, each with a run
+python3 -I tests/lfo_test.py ./scat_host_rap "1,20,8"       # the STYLE LFO over 16 bars
+python3 -I tests/rarity_test.py ./scat_host_rap 0           # RARITY 0, 10 and 20
+python3 -I tests/threads_check.py ./scat_host_rap 0 KIT.json 14   # rhyme threads, measured as tools/rhymethreads.py measures a rapper
 python3 -I tests/emu_bench.py PACKAGE ELF NAME "KEYS SCRIPT" MS [RAM VARIABLES]        # any emulator run (EMU_OUT: where to write)
 ```
 
