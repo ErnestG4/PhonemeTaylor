@@ -1058,6 +1058,17 @@ static uint32_t tie_score(const scat_kit *k, const scat_tie *ties, uint32_t n, u
     return score;
 }
 
+// How much a syllable weighs by how common it is: its words' count (often, 0 .. 255) or else the voice's corpus order (the kit is in it),
+// pulled toward the rare by RARITY: the commonness pull fades as it rises, and rare syllables gain up to five times at 20.
+static volatile uint32_t rarity;
+void scat_rarity(uint32_t r) { rarity = r > 20u ? 20u : r; }
+static uint32_t common_weight(const scat_kit *k, const uint8_t *often, uint32_t s)
+{
+    uint32_t c = often ? often[s] : (((uint32_t)k->n - s) * 255u) / k->n, r = rarity;   // c: 0 rare .. 255 common
+    uint32_t base = often ? 32u + c * (20u - r) / 20u : 64u + (c / 4u) * (20u - r) / 20u;
+    return base * (64u + r * (255u - c) / 20u) / 64u;
+}
+
 static uint32_t scat_weight(const scat_kit *k, uint32_t s, uint32_t w, uint32_t scatty)
 {
     return fresh(s, k->syl[s].flags & 1u ? w : (w * (20u - scatty)) / 20u);
@@ -1088,7 +1099,7 @@ static uint32_t pick_tied(const scat_kit *k, rng_t *r, uint32_t prev, uint32_t w
     // Otherwise the whole kit: the best score there, common syllables first (the kit is in corpus order, or by a vocabulary's counts: what
     // the rapper says often weighs up to nine times what they never say), or any of them when roaming. SCATTY at full leaves out what
     // doesn't scat; below that it only weighs it down.
-#define KIT_WEIGHT(s) scat_weight(k, (s), roam ? 64u : often_now ? 32u + often_now[s] : 64u + (((uint32_t)k->n - (s)) * 64u) / k->n, scatty)
+#define KIT_WEIGHT(s) scat_weight(k, (s), roam ? 64u : common_weight(k, often_now, (s)), scatty)
     for (s = 0; s < k->n; s++) {
         uint32_t sc = tie_score(k, ties, n, s);
         if (sc > best && KIT_WEIGHT(s)) best = sc;
@@ -1443,7 +1454,7 @@ static uint32_t ks_is_recent(uint32_t s)
 // SCATTY rises, a third for what was just said.
 static uint32_t ks_weight(const scat_kit *k, const uint8_t *often, uint32_t s, uint32_t scatty)
 {
-    uint32_t w = often ? 32u + often[s] : 64u + (((uint32_t)k->n - s) * 64u) / k->n;
+    uint32_t w = common_weight(k, often, s);
     if (!(k->syl[s].flags & 1u)) w = (w * (20u - scatty)) / 20u;
     return w && ks_is_recent(s) ? w / 3u + 1u : w;
 }
@@ -1494,10 +1505,11 @@ static uint32_t ks_pick_vowel(const scat_kit *k, const uint8_t *often, rng_t *r,
 }
 
 // The words flowing on: the words' followers of the last syllable (WILD: now and then any syllable).
+// RARITY also steps outside the followers more often (a third of it adds to WILD), and picks there weigh toward the rare.
 static uint32_t ks_pick_flow(const scat_kit *k, const ks_config *c, const scat_next (*next)[SCAT_NEXT_K], rng_t *r, uint32_t prev)
 {
-    uint32_t i, total = 0, x, w[SCAT_NEXT_K], tries;
-    if (prev < k->n && rng_below(r, 20u) >= c->wild) {
+    uint32_t i, total = 0, x, w[SCAT_NEXT_K], tries, wild = c->wild + rarity / 3u, top;
+    if (prev < k->n && rng_below(r, 20u) >= wild) {
         for (i = 0; i < SCAT_NEXT_K; i++) total += w[i] = next[prev][i].weight ? ks_weight(k, 0, next[prev][i].syl, c->scatty) * next[prev][i].weight / 64u + 1u : 0u;
         x = rng_below(r, total);
         for (i = 0; i < SCAT_NEXT_K; i++) {
@@ -1505,10 +1517,12 @@ static uint32_t ks_pick_flow(const scat_kit *k, const ks_config *c, const scat_n
             x -= w[i];
         }
     }
+    top = common_weight(k, 0, 0u) > common_weight(k, 0, k->n - 1u) ? common_weight(k, 0, 0u) : common_weight(k, 0, k->n - 1u);
     for (tries = 0; tries < 12u; tries++) {
         uint32_t s = rng_below(r, k->n);
         if (!(k->syl[s].flags & 1u) && rng_below(r, 20u) < c->scatty) continue;
         if (ks_is_recent(s) && tries < 2u) continue;
+        if (rarity && tries < 8u && rng_below(r, top) >= common_weight(k, 0, s)) continue;   // (by rarity, as the rest)
         return s;
     }
     return rng_below(r, k->n);

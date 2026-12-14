@@ -25,6 +25,7 @@ int main(int argc, char **argv)
         sscanf(getenv("PT_STYLE"), "%u,%u,%u", &pos, &depth, &rate);
         scat_keys_style(pos, depth, rate);
     }
+    if (getenv("PT_RARITY")) scat_rarity((uint32_t)atoi(getenv("PT_RARITY")));   // PT_RARITY=0..20
     if (argc == 2 && !strcmp(argv[1], "patterns")) {
         int c, s;
         while (scanf("%d %d", &c, &s) == 2) {
@@ -68,6 +69,8 @@ int main(int argc, char **argv)
                 uint32_t how, sy = scat_keys_sung(&how, &sung_n);
                 if (getenv("PT_TIMES")) fprintf(stderr, "@%ld ", t_ms);
                 if (sy == SCAT_REST) fprintf(stderr, "?");
+                else if (getenv("PT_INDEX")) fprintf(stderr, "%s#%u(%u.%u)", how == SCAT_HOW_RHYME ? "~" : how == SCAT_HOW_VOWEL ? "^" : how == SCAT_HOW_REPEAT ? "=" : "",
+                             sy, a.kit->syl[sy].rime, a.kit->syl[sy].family);
                 else fprintf(stderr, "%s%s(%u.%u)", how == SCAT_HOW_RHYME ? "~" : how == SCAT_HOW_VOWEL ? "^" : how == SCAT_HOW_REPEAT ? "=" : "",
                              scat_syllable_name(&a, sy), a.kit->syl[sy].rime, a.kit->syl[sy].family);
                 fprintf(stderr, "%s", slash ? " | " : " ");
@@ -88,7 +91,8 @@ int main(int argc, char **argv)
                             uint32_t st = scat_step();
                             fprintf(stderr, "@%u.%02u %s%s(%u.%u) ", (unsigned)(frames_done / (44100L * 60 * 4 / 92) ), st % 16u,
                                     how == SCAT_HOW_RHYME ? "~" : how == SCAT_HOW_VOWEL ? "^" : how == SCAT_HOW_REPEAT ? "=" : "",
-                                    scat_syllable_name(&a, sy), a.kit->syl[sy].rime, a.kit->syl[sy].family);
+                                    getenv("PT_INDEX") ? "" : scat_syllable_name(&a, sy), a.kit->syl[sy].rime, a.kit->syl[sy].family);
+                            if (getenv("PT_INDEX")) fprintf(stderr, "#%u ", sy);
                         }
                         sung_n = n;
                     }

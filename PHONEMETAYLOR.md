@@ -10,8 +10,8 @@ birds and the bird beat; this keeps the voice, the effects and the clock. The bi
 birds; this one has a beat made of the voice itself (below).
 
 The package is `build/phonemetaylor.fwsc`: 612,235 bytes, identity `FM-1_970` (DemBoids is `FM-1_960`, so the installer's report says which
-one is on the unit), SHA-256 `cdbebc7ff7a466ddc3c30950391e78f265d90fc9060d191d2dee15cd13989843`.
-Flash: 238,552 of 581,564 bytes used, about 350 KB free for more voices and bigger kits. Its settings are its own: installing it over DemBoids,
+one is on the unit), SHA-256 `9c4d3fbb2963afe0d1fc270ceea61ce4b06905e2705d59f37fd1ac250f64dd3e`.
+Flash: 239,396 of 581,564 bytes used, about 350 KB free for more voices and bigger kits. Its settings are its own: installing it over DemBoids,
 or back, starts each from its defaults.
 
 **Not yet on hardware.** Every test so far is in the emulator and on the host, below. Phrase numbers give different phrases from the DemBoids
@@ -167,6 +167,7 @@ rhymes, and how often a stressed syllable rhymes with the one just before it (st
 | KNOB 1 | **The style.** WORDS (the default): the words bring their own. Otherwise a point on a ring of styles, eight steps from one to the next, blending between them: `EL-P`, `EL-P>AESOP 50%`, `AESOP` ... |
 | KNOB 2 | **LFO depth**, 0 to 20: a triangle sweeping around the point; at 20 it swings half the ring either way, so a cycle passes through every style |
 | KNOB 3 | **LFO rate**: 1, 2, 4, 8, 16 or 32 bars a cycle, by the clock |
+| KNOB 4 | **Rarity**, 0 to 20: at 0 syllables come as often as the words use them, common first; turning it up fades that pull, favours what the words rarely say (up to five times at 20) and steps outside the usual followers more often. Plain talk at 0, an Aesop-style lexicon at 20. It shapes every choice, in every flow |
 
 **The main build's ring** is three hand-made styles: POETRY's own (answers a half bar and a bar later), WIDE (a bar and more apart, not at
 the half bar, few vowel chains) and STACK (vowel chains, and rhymes stacked back to back). In SPLIT, sixteen bars, 30 seeds, ENGLISH:
@@ -177,6 +178,11 @@ than chance (x0.69), Aesop's most (x1.76), DOOM's x1.39. On the merged RAPPER, t
 and back as it passes the other styles.
 
 A held vowel key still stacks on demand, whatever the style.
+
+**Rarity** (`tests/rarity_test.py`, a run held 16 bars, 20 seeds): on RAPPER's own pooled words the median syllable sung goes from the
+135th commonest at 0 to the 325th at 10 and the 495th at 20; the share from the 100 commonest from 43% to 30% and 23%; distinct syllables
+from 779 to 1,025; rhymes stay at 1.5 to 1.7 a bar. On the main build's ENGLISH: the 116th, 219th and 390th; 47%, 36%, 27%. The words a
+voice speaks by default (RAPPER's own) are already the three rappers' pooled, so RARITY is what moves them between plain and rare.
 
 ## Poetry
 
@@ -473,6 +479,7 @@ In the emulator with `FM1_STRICT=1` at 360 MHz, and on the host:
 | Vocabularies, with Aesop Rock's (2026-11-11) | 720 phrases (three voices, POETRY 0, 14 and 20, every flow, each word choice and one out of range) and KEYS lines with AESOP on both English voices under the sanitizers, clean. Private build in the emulator, ENGLISH voice, POETRY 20, rap flow, a three-note chord, eight new phrases: 6.6% worst block, phrase builds up to 18.3 ms, `WORDS  AESOP` on screen. With AESOP, 3 samples reached full scale at one moment (three voices on one loud syllable, through the effects); own words and EL-P peaked at 0.34–0.36 on the same script |
 | Vocabularies | 675 phrases (three voices, POETRY 0, 14 and 20, every flow, with and without EL-P) and KEYS lines on both English voices under the sanitizers, clean. The private build in the emulator: ENGLISH voice with EL-P's words at POETRY 20, rap flow, a chord, eight new phrases in a row: 6.6% worst block, phrase builds up to 17.7 ms, nothing at full scale, `WORDS  EL-P` on screen. Shareable build: unchanged apart from the code (no vocabulary in it) |
 | MIDI clock | Into the TRS jack in the emulator. 100 BPM after START: worst lock error 11 frames (0.25 ms). 123.7 BPM (pulses rounded to the ms) with PLAY pressed and START later: 36 frames (0.8 ms), tempo read as 123.7. A jump from 100 to 110 BPM under rap flow and a held note: 14 ms for the sixteenth of the jump, then back in; the phrase rebuilt for the new tempo; back to its own 92 BPM half a second after the clock stopped. 5.2% worst block. Dinghy's host MIDI test, with its 96 BPM clock and START/STOP, passes |
+| RARITY (2026-12-13) | 144 phrases and key sequences (RARITY 0, 7 and 20, every voice in the main and merged sets, two word choices, runs, controls, taps, a style LFO) under the sanitizers, clean. Emulator: the STYLE page at AESOP with RARE 15 on RAPPER, 10.6% worst block. RARITY 0 sings exactly as before. Dinghy's tests pass |
 | STYLE, the ring and its LFO (2026-12-13) | 162 sequences (every voice set, style points from WORDS to past the end, LFO depths 0 to 20 and rates 1 to 32 bars, runs, controls and taps) under the sanitizers, clean. Emulator: the STYLE page on RAPPER (EL-P>AESOP 50%, LFO 20 over 4 bars) at 10.5% worst block; main build, STACK with LFO 10, 8.9%. Dinghy's tests and the MIDI clock lock pass |
 | RAPPER, the merged voice (2026-12-13) | 171 phrases and SPLIT control sequences on RAPPER, ENGLISH and MANDARIN in the merged set, every word choice, under the sanitizers, clean. In SPLIT, sixteen bars, 30 seeds, POETRY 20: own words 1.35 rhymes a bar and 0.75 vowel chains; EL-P's 1.91 and 0.18; AESOP's 1.52 and 1.25; DOOM's 1.43 and 1.22. Emulator: RAPPER in SPLIT with every control and a change of words: 11.0% worst block, nothing at full scale |
 | SPLIT's controls (2026-12-13) | 240 control sequences (every control alone, in chords with run and tap keys, vowels pressed and held, both voice sets and Mandarin, POETRY 0 and 20, beat on and off) under the sanitizers, clean. Emulator, rap build, DOOM's voice over the beat: OO held, breath, land it, double time, lay back and scat in turn over a held run: 9.3% worst block, nothing at full scale, the tinted keyboard and "OO" on screen; main build, ENGLISH: 9.0%. Dinghy's tests pass |
@@ -516,13 +523,13 @@ within about 1% (median formants of 14 shared vowels), so the stretch is tiny; t
 up to 6 dB) and loudness (Aesop +2.4 dB, DOOM -1.3 dB). `scatkit.py` then took the best take of each syllable from the pooled 27,805,
 whoever said it: 1,391 syllables (Aesop 647, El-P 528, DOOM 216), 315 exact rimes, 160 KB. On the WORDS page RAPPER speaks its own pooled
 words (rhyme timing: the three averaged) or any one rapper's, which also brings that rapper's timing; each rapper's words land 90-95% on
-RAPPER's own syllables. 503,344 of 581,564 bytes. A phrase build (on a phrase change, in the main loop) takes up to 29 ms with this bigger
+RAPPER's own syllables. 504,224 of 581,564 bytes. A phrase build (on a phrase change, in the main loop) takes up to 29 ms with this bigger
 voice.
 
 **The rap build** (`PT_PRIVATE_NAME=rap`, the study folder's `kit/`): three voices, each cut from one rapper's acapellas, **EL-P**, **AESOP**
 and **DOOM** on the VOICE page, each about 110 KB and nearly 1,000 syllables with its own line melody (Aesop's level with a small fall at the
 end, DOOM's drifting down and falling 2.5 semitones on a line's last syllable). On the WORDS page each voice speaks its own words, or either
-other rapper's: DOOM's voice in El-P's words, and so on. 566,424 of 581,564 bytes. The vocabularies on the ENGLISH voice measured above are in
+other rapper's: DOOM's voice in El-P's words, and so on. 569,184 of 581,564 bytes. The vocabularies on the ENGLISH voice measured above are in
 no build now (ENGLISH is in the main build, which has no rapper in it); the older `phonemetaylor-private.fwsc` (bea9bedb) still has them.
 
 The tools behind it work for any recordings with words, and are what your recordings will go through:

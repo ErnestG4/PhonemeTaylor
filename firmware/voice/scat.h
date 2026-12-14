@@ -60,6 +60,9 @@ typedef struct { uint8_t lag[6], pair, stack; } scat_style;
 // the next, blending between them. An LFO sweeps around the point: depth 0 .. 20 (20: half the ring either way), rate in bars a cycle.
 void scat_keys_style(uint32_t pos, uint32_t depth, uint32_t rate_bars);
 uint32_t scat_style_ring(void);         // how many styles are on the ring
+// RARITY (main loop), 0 .. 20: 0 picks syllables as often as the words use them, common first; turning it up fades that pull and
+// favours what the words rarely say, up to five times at 20. For every choice: the phrase's, KEYS', the run's, the rhymes'.
+void scat_rarity(uint32_t r);
 const char *scat_style_name(uint32_t pos, char *buf);   // for the screen: "WORDS", "AESOP", "AESOP>DOOM 50%" (buf: 24 bytes)
 uint32_t scat_vocab_count(uint32_t language);   // 1 + the vocabularies for this voice (0 is the voice's own words)
 const char *scat_vocab_name(uint32_t language, uint32_t v);   // (0: the voice's name)
