@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPLIT: one run key held for 16 bars, 30 seeds: syllables a bar, rhymes a bar and where in the bar, runs of one rime.
-# Usage: [PT_VOCAB=N] run_stats.py SCAT_HOST LANGUAGE [POETRY]   (the host renderer; PT_SPLIT=53 is set here; PT_VOCAB: the words, default 0)
+# Usage: [PT_VOCAB=N] [PT_STYLE=POS,DEPTH,RATE] run_stats.py SCAT_HOST LANGUAGE [POETRY]   (the host renderer; PT_SPLIT=53 is set here; PT_VOCAB: the words, default 0)
 # The run held for 16 bars, many seeds: syllables a bar, where in the bar rhymes land, how many a bar, longest run of one rime.
 import os, re, subprocess, sys, collections, itertools
 host, lang = sys.argv[1], sys.argv[2]
@@ -16,7 +16,9 @@ for seed in range(1, 31):
         kinds[k or "flow"] += 1
         if k == "~": pos[s] += 1
     rh = [r for b, s, k, r in ev if k == "~"]
+    for (b0, s0, k0, r0), (b1, s1, k1, r1) in zip(ev, ev[1:]):   # stacked: two rhymes back to back on one rime
+        kinds["stack"] += k0 == "~" and k1 == "~" and r0 == r1
     for r, g in itertools.groupby(rh): runs[len(list(g))] += 1
-print(f"  {syl / bars:.1f} syllables a bar; rhymes {kinds['~'] / bars:.2f} a bar, vowels carried {kinds['^'] / bars:.2f} a bar")
+print(f"  {syl / bars:.1f} syllables a bar; rhymes {kinds['~'] / bars:.2f} a bar, vowels carried {kinds['^'] / bars:.2f} a bar, stacked pairs {kinds['stack'] / bars:.2f} a bar")
 print("  rhymes by sixteenth in the bar:", " ".join(f"{s}:{pos[s]}" for s in range(16)))
 print("  runs of one rime:", ", ".join(f"{k}:{v}" for k, v in sorted(runs.items())))

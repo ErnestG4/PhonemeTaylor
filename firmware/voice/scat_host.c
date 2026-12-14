@@ -4,7 +4,7 @@
 //   scat_host keys OUT.raw LANGUAGE SEED POETRY PRESSES HOLD_MS GAP_MS [TONE]   KEYS mode: PRESSES "48;50;52" or chords "48,55;50"
 //   scat_host steps LANGUAGE SEED POETRY [FLOW]                prints the steps where the phrase's syllables start
 //   scat_host phrase LANGUAGE SEED POETRY [WILD SCATTY [FLOW]]     prints the phrase bar by bar: syllable(vowel group.family.rime/onset, s if it hisses)
-// PT_VOCAB=N in the environment: build with the voice's N-th vocabulary (0, the default: its own words). PT_INDEX=1: phrase prints
+// PT_STYLE=POS[,DEPTH[,RATE]] sets STYLE (KEYS: the ring point, the LFO's depth and rate in bars). PT_VOCAB=N in the environment: build with the voice's N-th vocabulary (0, the default: its own words). PT_INDEX=1: phrase prints
 // each syllable's number in the kit instead of its name.
 // LANGUAGE: 0 Mandarin, 1 English. BEAT: 0..20, the mouth beat's level (0: off); PATTERN 0..3. POETRY: 0..20. FLOW: 0 scat, 1 rap (also the optional last argument of steps and phrase).
 // NOTES: comma separated. GATE: 38..255. TONE: 0..256. TRACT: eighths of a semitone.
@@ -20,6 +20,11 @@ static scat_take a, b;
 int main(int argc, char **argv)
 {
     if (getenv("PT_VOCAB")) scat_use_vocab((uint32_t)atoi(getenv("PT_VOCAB")));
+    if (getenv("PT_STYLE")) {                   // PT_STYLE=POS[,DEPTH[,RATE_BARS]]: STYLE's ring point and LFO (scat.h)
+        unsigned pos = 0, depth = 0, rate = 8;
+        sscanf(getenv("PT_STYLE"), "%u,%u,%u", &pos, &depth, &rate);
+        scat_keys_style(pos, depth, rate);
+    }
     if (argc == 2 && !strcmp(argv[1], "patterns")) {
         int c, s;
         while (scanf("%d %d", &c, &s) == 2) {

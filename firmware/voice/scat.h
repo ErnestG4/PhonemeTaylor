@@ -52,8 +52,15 @@ enum { SCAT_MANDARIN, SCAT_ENGLISH, SCAT_LANGUAGES };
 // the voice's corpus order. language: the kit it was mapped onto.
 typedef struct { const char *name; uint8_t language; const scat_next (*next)[SCAT_NEXT_K]; const uint8_t *often; uint8_t style; } scat_vocab;
 // A rhyme timing (KEYS): how much more often than chance a rapper's full rhymes come back 8, 12, 16, 20, 24 and 32 sixteenths after each
-// other, and how much more often two-syllable vowel pairs repeat, in 64ths (64 is chance; tools/rhymeperm.py, rhymewords.py). style: which.
-typedef struct { uint8_t lag[6], pair; } scat_style;
+// other, how much more often two-syllable vowel pairs repeat, and how much more often a stressed syllable rhymes with the one just before
+// it (stacking), in 64ths (64 is chance; tools/rhymeperm.py, rhymewords.py, rhymestack.py). style: which.
+typedef struct { uint8_t lag[6], pair, stack; } scat_style;
+#define SCAT_PUBLIC_STYLES 3u            // POETRY's own, WIDE and STACK (hand-made); a private set's come after
+// STYLE (main loop): pos 0 follows the words' own style; 1 .. 8 x scat_style_ring() is a point on a ring of styles, eight steps from one to
+// the next, blending between them. An LFO sweeps around the point: depth 0 .. 20 (20: half the ring either way), rate in bars a cycle.
+void scat_keys_style(uint32_t pos, uint32_t depth, uint32_t rate_bars);
+uint32_t scat_style_ring(void);         // how many styles are on the ring
+const char *scat_style_name(uint32_t pos, char *buf);   // for the screen: "WORDS", "AESOP", "AESOP>DOOM 50%" (buf: 24 bytes)
 uint32_t scat_vocab_count(uint32_t language);   // 1 + the vocabularies for this voice (0 is the voice's own words)
 const char *scat_vocab_name(uint32_t language, uint32_t v);   // (0: the voice's name)
 void scat_use_vocab(uint32_t v);        // main loop: the vocabulary scat_phrase and KEYS use (0, or out of range: the voice's own)

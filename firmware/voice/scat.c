@@ -24,15 +24,31 @@ static const uint8_t TONAL[SCAT_LANGUAGES] = {1, 0};
 #ifndef SCAT_PRIVATE_KIT
 static const uint8_t LANG_STYLE[SCAT_LANGUAGES] = {0, 0};
 #endif
-// Rhyme timings for KEYS (scat.h, scat_style). The first is POETRY's own: answers a half bar and a bar later, a little at a bar and a half
-// and two. A private build adds the rappers' (SCAT_PRIVATE_STYLES); a voice's own words use LANG_STYLE's, a vocabulary its own style.
+// Rhyme timings for KEYS (scat.h, scat_style). Three hand-made: POETRY's own (answers a half bar and a bar later, a little at a bar and a
+// half and two), WIDE (answers a bar and more apart, not at the half bar) and STACK (vowel chains and rhymes stacked back to back). A private
+// build adds its own (SCAT_PRIVATE_STYLES, with their names; its ring is SCAT_PRIVATE_RING of them, from the first); a voice's own words
+// use LANG_STYLE's, a vocabulary its own.
 static const scat_style STYLES[] = {
-    {{160, 48, 160, 48, 96, 112}, 128},
+    {{160, 48, 160, 48, 96, 112}, 128, 64},
+    {{56, 64, 150, 64, 120, 130}, 100, 64},
+    {{140, 64, 140, 64, 72, 72}, 160, 150},
 #ifdef SCAT_PRIVATE_STYLES
     SCAT_PRIVATE_STYLES
 #endif
 };
+static const char *const STYLE_NAMES[] = {"POETRY", "WIDE", "STACK",
+#ifdef SCAT_PRIVATE_STYLE_NAMES
+    SCAT_PRIVATE_STYLE_NAMES
+#endif
+};
 #define N_STYLES (sizeof STYLES / sizeof STYLES[0])
+#ifdef SCAT_PRIVATE_RING
+#define RING_FIRST SCAT_PUBLIC_STYLES
+#define RING_N SCAT_PRIVATE_RING
+#else
+#define RING_FIRST 0u
+#define RING_N SCAT_PUBLIC_STYLES
+#endif
 static const scat_vocab VOCABS[] = {
 #ifdef SCAT_PRIVATE_VOCABS
     SCAT_PRIVATE_VOCABS
@@ -101,7 +117,7 @@ static uint32_t run_ctx, run_skip, run_line_min = 6u, run_rest, run_pending, run
 // (held; ks_stack the syllable everything rhymes with), and the vowel of the rhyme sound now (for the keys' lights).
 static volatile uint32_t ks_breath, ks_land, ks_double, ks_lay, ks_scat, ks_vowel_next = SCAT_ROLES, ks_vowel_held = SCAT_ROLES,
                          ks_vowel_now = SCAT_ROLES;
-static uint32_t ks_stack = SCAT_REST;   // (the stack's first syllable: its anchor)
+static uint32_t ks_stack = SCAT_REST, ks_restack;   // (the stack's first syllable: its anchor)
 static volatile uint32_t beat_fill;
 static void run_step(uint32_t step, uint32_t lead);   // lead: frames from now until the step
 // Run keys down (flash: the render in RAM may call nothing, so the run is stepped from scat_keys_block, before each block).
@@ -1318,6 +1334,54 @@ void scat_keys_config(uint32_t language, uint32_t seed, uint32_t wild, uint32_t 
     ks_cfg = c;
 }
 
+// STYLE: the point on the ring (0: the words' own), the LFO's depth and its rate in bars.
+static volatile uint32_t sty_pos, sty_depth, sty_rate = 8u;
+void scat_keys_style(uint32_t pos, uint32_t depth, uint32_t rate_bars) { sty_pos = pos; sty_depth = depth > 20u ? 20u : depth; sty_rate = rate_bars ? rate_bars : 1u; }
+uint32_t scat_style_ring(void) { return RING_N; }
+const char *scat_style_name(uint32_t pos, char *buf)
+{
+    uint32_t i, f, n = RING_N * 8u, a, b;
+    const char *x, *y;
+    char *p = buf;
+    if (!pos || pos > n) return "WORDS";
+    i = (pos - 1u) / 8u; f = (pos - 1u) % 8u;
+    a = RING_FIRST + i; b = RING_FIRST + (i + 1u) % RING_N;
+    if (!f) return STYLE_NAMES[a];
+    for (x = STYLE_NAMES[a]; *x; ) *p++ = *x++;
+    *p++ = '>';
+    for (y = STYLE_NAMES[b]; *y; ) *p++ = *y++;
+    *p++ = ' ';
+    f = f * 100u / 8u;
+    if (f >= 10u) *p++ = (char)('0' + f / 10u);
+    *p++ = (char)('0' + f % 10u);
+    *p++ = '%';
+    *p = 0;
+    return buf;
+}
+
+// The style now: the words' own (STYLE at WORDS), or the ring at STYLE's point plus the LFO (a triangle, rate bars a cycle, by the clock),
+// blended between the two styles either side of it.
+static void style_at(const ks_config *c, uint32_t now, scat_style *out)
+{
+    uint32_t n = RING_N * 2048u, bar = (tick_q8 * 32u) >> 8, i, j;
+    int32_t pos, frac;
+    const scat_style *a, *b;
+    if (!sty_pos || sty_pos > RING_N * 8u || !bar) { *out = *c->style; return; }
+    pos = (int32_t)(sty_pos - 1u) * 256;        // in 256ths of a step, eight steps a style
+    if (sty_depth) {
+        uint32_t period = bar * sty_rate, ph = (now % period) * 1024u / period;   // 0 .. 1023
+        int32_t tri = ph < 512u ? (int32_t)ph * 2 - 512 : 1536 - (int32_t)ph * 2;   // -512 .. 512
+        pos += tri * (int32_t)sty_depth * (int32_t)RING_N * 8 / 40 / 2;          // depth 20: half the ring either way
+    }
+    pos %= (int32_t)n;
+    if (pos < 0) pos += (int32_t)n;
+    i = (uint32_t)pos / 2048u; frac = (pos % 2048) / 8;   // 0 .. 255 of the way to the next
+    a = &STYLES[RING_FIRST + i]; b = &STYLES[RING_FIRST + (i + 1u) % RING_N];
+    for (j = 0; j < 6u; j++) out->lag[j] = (uint8_t)((a->lag[j] * (256 - frac) + b->lag[j] * frac) >> 8);
+    out->pair = (uint8_t)((a->pair * (256 - frac) + b->pair * frac) >> 8);
+    out->stack = (uint8_t)((a->stack * (256 - frac) + b->stack * frac) >> 8);
+}
+
 // How due a rhyme is d sixteenths (Q8) after an anchor, 0..256 of the timing's strongest distance: each favoured distance's lift over
 // chance, tapering to nothing a sixteenth and a half either side. Avoided distances, and the stretches between, give nothing.
 static const uint8_t KS_LAGS[6] = {8, 12, 16, 20, 24, 32};
@@ -1335,7 +1399,7 @@ static uint32_t due(const scat_style *st, uint32_t d_q8)
 }
 
 // The anchor most due now, and how due (0..256, scaled by POETRY).
-static uint32_t most_due(const ks_config *c, uint32_t now, uint32_t *which)
+static uint32_t most_due(const ks_config *c, const scat_style *st, uint32_t now, uint32_t *which)
 {
     uint32_t i, best = 0, six = (tick_q8 * 2u) >> 8;
     *which = KS_ANCHORS;
@@ -1346,7 +1410,7 @@ static uint32_t most_due(const ks_config *c, uint32_t now, uint32_t *which)
         if (a->syl == SCAT_REST || now - a->at > six * 36u) continue;
         if (a->answered && now - a->answered < six * 3u) continue;
         d = (now - a->at) * 256u / six;
-        p = (due(c->style, d) * c->poetry / 20u) >> (a->gen > 2u ? (a->gen - 2u < 8u ? a->gen - 2u : 8u) : 0u);
+        p = (due(st, d) * c->poetry / 20u) >> (a->gen > 2u ? (a->gen - 2u < 8u ? a->gen - 2u : 8u) : 0u);
         if (p > best) { best = p; *which = i; }
     }
     return best;
@@ -1360,7 +1424,9 @@ uint32_t scat_keys_next(void)
     if (!keys_mode) return SCAT_REST;
     if (c && take && c->kit == take->kit)
         for (look = 0; look <= 4u; look++) {    // now, and a quarter, half, three quarters and a whole sixteenth ahead
-            p = most_due(c, now + look * six / 4u, &a);
+            scat_style st;
+            style_at(c, now + look * six / 4u, &st);
+            p = most_due(c, &st, now + look * six / 4u, &a);
             if (p >= 128u && a < KS_ANCHORS) return SCAT_KEYS_DUE | ks_anchors[a].syl;
         }
     return ks_cur;
@@ -1469,6 +1535,9 @@ static void keys_press(uint32_t from_run)
     uint32_t v, held = 0, gap = (tick_q8 * 4u) >> 8, s = SCAT_REST, how = SCAT_HOW_FLOW, i, now = ks_clock, gen = 0, stacked = 0;
     int32_t tn;
     rng_t r;
+    scat_style st;                              // the rhyme timing now: the words', or STYLE's blend and LFO
+    uint32_t restacked = 0;
+    style_at(c, now, &st);
     r.s = ks_rng;
     for (v = 0; v < SCAT_VOICES; v++) held += voice[v].on && voice[v].target && !voice[v].up && !voice[v].run;
     if (from_run || runners_cold()) {                // the run breathes by itself: a rest of more than two sixteenths since it last sang out
@@ -1513,7 +1582,7 @@ static void keys_press(uint32_t from_run)
             if (s != SCAT_REST) { how = SCAT_HOW_RHYME; stacked = 1; }
         } else if (ks_land) {                   // LAND IT: rhyme with the anchor most due now, or failing that the latest
             ks_land = 0;
-            p = most_due(c, now, &a);
+            p = most_due(c, &st, now, &a);
             if (!p) {
                 uint32_t latest = 0;
                 for (i = 0, a = KS_ANCHORS; i < KS_ANCHORS; i++)
@@ -1527,15 +1596,19 @@ static void keys_press(uint32_t from_run)
                     ks_anchors[a].answered = now | 1u;
                 }
             }
+        } else if (ks_how == SCAT_HOW_RHYME && ks_restack < 2u && ks_cur < k->n && st.stack > 64u &&
+                   rng_below(&r, 256u) < ((uint32_t)st.stack - 64u) * 2u * c->poetry / 20u) {
+            s = ks_pick_rhyme(k, c->often, &r, ks_cur, 2u, c->scatty);   // stacking: the same rhyme again, right after (two at most)
+            if (s != SCAT_REST) { how = SCAT_HOW_RHYME; stacked = 1; restacked = 1; }
         } else if (ks_chain[0] != SCAT_REST && ks_chain[0] < k->n &&
-            rng_below(&r, 256u) < (c->style->pair > 64u ? ((uint32_t)c->style->pair - 64u) * 3u : 0u) * c->poetry / 20u) {
+            rng_below(&r, 256u) < (st.pair > 64u ? ((uint32_t)st.pair - 64u) * 3u : 0u) * c->poetry / 20u) {
             s = ks_pick_rhyme(k, c->often, &r, ks_chain[0], 0u, c->scatty);   // the vowel that followed the partner
             how = SCAT_HOW_VOWEL;
             ks_chain[0] = ks_chain[1];
             ks_chain[1] = SCAT_REST;
         } else {
             ks_chain[0] = ks_chain[1] = SCAT_REST;
-            p = most_due(c, now, &a);
+            p = most_due(c, &st, now, &a);
             if (p && a < KS_ANCHORS && rng_below(&r, 256u) < p) {
                 s = ks_pick_rhyme(k, c->often, &r, ks_anchors[a].syl, 2u, c->scatty);
                 if (s != SCAT_REST) {
@@ -1563,6 +1636,7 @@ static void keys_press(uint32_t from_run)
     if (how == SCAT_HOW_RHYME && !stacked) ks_anchor_add(s, now, 0u, gen);   // a rhyme can be answered in turn (a stack has one anchor)
     if (how == SCAT_HOW_RHYME && s < k->n && vowel_of(k, s, c->tonal) < SCAT_ROLES) ks_vowel_now = vowel_of(k, s, c->tonal);
     ks_rng = r.s;
+    ks_restack = restacked ? ks_restack + 1u : 0u;
     if (s < k->n) {
         const scat_syl *y = &k->syl[s];
         uint32_t vf = (uint32_t)y->frames - y->ini;
