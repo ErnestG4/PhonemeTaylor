@@ -53,8 +53,11 @@ enum { SCAT_MANDARIN, SCAT_ENGLISH, SCAT_LANGUAGES };
 typedef struct { const char *name; uint8_t language; const scat_next (*next)[SCAT_NEXT_K]; const uint8_t *often; uint8_t style; } scat_vocab;
 // A rhyme timing (KEYS): how much more often than chance a rapper's full rhymes come back 8, 12, 16, 20, 24 and 32 sixteenths after each
 // other, how much more often two-syllable vowel pairs repeat, and how much more often a stressed syllable rhymes with the one just before
-// it (stacking), in 64ths (64 is chance; tools/rhymeperm.py, rhymewords.py, rhymestack.py). style: which.
-typedef struct { uint8_t lag[6], pair, stack; } scat_style;
+// it (stacking), in 64ths (64 is chance; tools/rhymeperm.py, rhymewords.py, rhymestack.py). Then its rhyme threads (tools/rhymethreads.py,
+// threadfit.py): up to two sounds kept going on Euclidean patterns, th_k hits spread over th_n sixteenths of the phrase clock (0 hits: no
+// thread), each hit rhyming with the thread's sound th_str of 255 of the time at POETRY 20; the second (half an eighth's offset: between)
+// joins a two-bar scene th_more of 255 of the time; and cons, how strongly syllables lean to the scene's consonants (64: not at all).
+typedef struct { uint8_t lag[6], pair, stack, cons, th_k[2], th_n[2], th_str[2], th_more; } scat_style;
 #define SCAT_PUBLIC_STYLES 3u            // POETRY's own, WIDE and STACK (hand-made); a private set's come after
 // STYLE (main loop): pos 0 follows the words' own style; 1 .. 8 x scat_style_ring() is a point on a ring of styles, eight steps from one to
 // the next, blending between them. An LFO sweeps around the point: depth 0 .. 20 (20: half the ring either way), rate in bars a cycle.

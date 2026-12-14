@@ -29,9 +29,9 @@ static const uint8_t LANG_STYLE[SCAT_LANGUAGES] = {0, 0};
 // build adds its own (SCAT_PRIVATE_STYLES, with their names; its ring is SCAT_PRIVATE_RING of them, from the first); a voice's own words
 // use LANG_STYLE's, a vocabulary its own.
 static const scat_style STYLES[] = {
-    {{160, 48, 160, 48, 96, 112}, 128, 64},
-    {{56, 64, 150, 64, 120, 130}, 100, 64},
-    {{140, 64, 140, 64, 72, 72}, 160, 150},
+    {{160, 48, 160, 48, 96, 112}, 128, 64, 64, {2, 0}, {16, 16}, {90, 0}, 0},           // POETRY: a thread twice a bar
+    {{56, 64, 150, 64, 120, 130}, 100, 64, 64, {2, 0}, {32, 16}, {90, 0}, 0},           // WIDE: once a bar
+    {{140, 64, 140, 64, 72, 72}, 160, 150, 80, {4, 3}, {16, 16}, {140, 100}, 200},      // STACK: every beat, and a second thread
 #ifdef SCAT_PRIVATE_STYLES
     SCAT_PRIVATE_STYLES
 #endif
@@ -118,6 +118,16 @@ static uint32_t run_ctx, run_skip, run_line_min = 6u, run_rest, run_pending, run
 static volatile uint32_t ks_breath, ks_land, ks_double, ks_lay, ks_scat, ks_vowel_next = SCAT_ROLES, ks_vowel_held = SCAT_ROLES,
                          ks_vowel_now = SCAT_ROLES;
 static uint32_t ks_stack = SCAT_REST, ks_restack;   // (the stack's first syllable: its anchor)
+// Rhyme threads (scat_style): each a sound (its first stressed syllable in a scene) and whether it plays this scene; scenes are two bars by
+// the clock, the second thread's a bar later, so the two hand off (rappers mostly run one rhyme sound, then the next: AABB).
+// used: the last hit taken (sixteenth count + 1); k, rot: this scene's pattern (the style's, or one hit more, at a rotation of its own:
+// real rhymes come back at all sorts of gaps, not only multiples of the beat).
+typedef struct { uint16_t sound; uint32_t scene, used; uint8_t on, k, rot; } ks_thread_t;
+static ks_thread_t ks_thr[2];
+// The scene's consonants: the onsets and kinds of ending of the last six stressed syllables, which CONS leans toward.
+static uint16_t ks_pal[6];
+static uint32_t ks_pal_at, ks_pal_onsets, ks_pal_codas, ks_cons_now = 64u;
+static uint32_t euclid_hit(uint32_t q, uint32_t k, uint32_t n, uint32_t rot);
 static volatile uint32_t beat_fill;
 static void run_step(uint32_t step, uint32_t lead);   // lead: frames from now until the step
 // Run keys down (flash: the render in RAM may call nothing, so the run is stepped from scat_keys_block, before each block).
@@ -542,6 +552,9 @@ void scat_keys_reset(void)
     ks_how = SCAT_HOW_FLOW;
     ks_chain[0] = ks_chain[1] = SCAT_REST;
     for (i = 0; i < KS_ANCHORS; i++) { ks_anchors[i].syl = SCAT_REST; ks_anchors[i].gen = 0; }
+    for (i = 0; i < 2u; i++) { ks_thr[i].sound = SCAT_REST; ks_thr[i].scene = 0; ks_thr[i].on = 0; }
+    for (i = 0; i < 6u; i++) ks_pal[i] = SCAT_REST;
+    ks_pal_onsets = ks_pal_codas = 0;
     for (i = 0; i < 6u; i++) ks_recent[i] = SCAT_REST;
     if (ks_cfg) ks_rng = ((uint64_t)(ks_cfg->seed * 0x9E3779B1u + 0x7F4A7C15u) << 32) | (ks_cfg->seed ^ 0xC0DEu) | 1u;
 }
@@ -1391,19 +1404,30 @@ static void style_at(const ks_config *c, uint32_t now, scat_style *out)
     for (j = 0; j < 6u; j++) out->lag[j] = (uint8_t)((a->lag[j] * (256 - frac) + b->lag[j] * frac) >> 8);
     out->pair = (uint8_t)((a->pair * (256 - frac) + b->pair * frac) >> 8);
     out->stack = (uint8_t)((a->stack * (256 - frac) + b->stack * frac) >> 8);
+    out->cons = (uint8_t)((a->cons * (256 - frac) + b->cons * frac) >> 8);
+    {                                           // the threads: the nearer style's patterns, strengths blended where they share one
+        const scat_style *nb = frac < 128 ? a : b;
+        for (j = 0; j < 2u; j++) {
+            out->th_k[j] = nb->th_k[j]; out->th_n[j] = nb->th_n[j];
+            out->th_str[j] = a->th_k[j] == b->th_k[j] && a->th_n[j] == b->th_n[j] ?
+                             (uint8_t)((a->th_str[j] * (256 - frac) + b->th_str[j] * frac) >> 8) : nb->th_str[j];
+        }
+        out->th_more = (uint8_t)((a->th_more * (256 - frac) + b->th_more * frac) >> 8);
+    }
 }
 
-// How due a rhyme is d sixteenths (Q8) after an anchor, 0..256 of the timing's strongest distance: each favoured distance's lift over
-// chance, tapering to nothing a sixteenth and a half either side. Avoided distances, and the stretches between, give nothing.
+// How due a rhyme is d sixteenths (Q8) after an anchor, 0..256: each favoured distance's lift over chance, absolute (a lift of about x2.3
+// or more is always; x1.34 a quarter of the time), so a style that rhymes lightly rhymes lightly; tapering to nothing a sixteenth and
+// a half either side. Avoided distances, and the stretches between, give nothing.
 static const uint8_t KS_LAGS[6] = {8, 12, 16, 20, 24, 32};
 static uint32_t due(const scat_style *st, uint32_t d_q8)
 {
-    uint32_t i, top = 65u, best = 0;
-    for (i = 0; i < 6u; i++) if (st->lag[i] > top) top = st->lag[i];
+    uint32_t i, best = 0;
     for (i = 0; i < 6u; i++) {
-        uint32_t c = (uint32_t)KS_LAGS[i] << 8, off = d_q8 > c ? d_q8 - c : c - d_q8, x;
+        uint32_t c = (uint32_t)KS_LAGS[i] << 8, off = d_q8 > c ? d_q8 - c : c - d_q8, x, full;
         if (st->lag[i] <= 64u || off >= 384u) continue;
-        x = (((uint32_t)st->lag[i] - 64u) * 256u / (top - 64u)) * (384u - off) / 384u;
+        full = ((uint32_t)st->lag[i] - 64u) * 3u;   // (x3: fitted so a bar's answers come back about as strongly as the rappers' do)
+        x = (full > 256u ? 256u : full) * (384u - off) / 384u;
         if (x > best) best = x;
     }
     return best;
@@ -1433,6 +1457,15 @@ uint32_t scat_keys_next(void)
     const ks_config *c = ks_cfg;
     uint32_t a, p, look, now = ks_clock, six = (tick_q8 * 2u) >> 8;
     if (!keys_mode) return SCAT_REST;
+    if (c && take && c->kit == take->kit && six) {   // a thread with its sound found, hitting now or at the next sixteenth
+        uint32_t i, q = step_at & (SCAT_STEPS - 1u), q1 = (q + 1u) & (SCAT_STEPS - 1u);
+        scat_style st;
+        style_at(c, now, &st);
+        for (i = 0; i < 2u; i++)
+            if (ks_thr[i].on && ks_thr[i].sound != SCAT_REST && st.th_str[i] &&
+                (euclid_hit(q1, ks_thr[i].k, st.th_n[i], ks_thr[i].rot) || euclid_hit(q, ks_thr[i].k, st.th_n[i], ks_thr[i].rot)))
+                return SCAT_KEYS_DUE | ks_thr[i].sound;
+    }
     if (c && take && c->kit == take->kit)
         for (look = 0; look <= 4u; look++) {    // now, and a quarter, half, three quarters and a whole sixteenth ahead
             scat_style st;
@@ -1441,6 +1474,58 @@ uint32_t scat_keys_next(void)
             if (p >= 128u && a < KS_ANCHORS) return SCAT_KEYS_DUE | ks_anchors[a].syl;
         }
     return ks_cur;
+}
+
+
+// Whether the Euclidean pattern of k hits over n steps hits at step q (rotated by rot).
+static uint32_t euclid_hit(uint32_t q, uint32_t k, uint32_t n, uint32_t rot)
+{
+    if (!k || !n || k > n) return 0;
+    return (((q + n - rot % n) % n) * k) % n < k;
+}
+
+// The thread with a hit at the sixteenth nearest now, or one sixteenth before it not yet taken (a rapper lands near the grid, not only on
+// it), with its scene brought up to date: 0 or 1, or 2 for none. A hit is taken once.
+static uint32_t thread_now(const scat_style *st, uint32_t now, rng_t *r)
+{
+    uint32_t six = (tick_q8 * 2u) >> 8, bar = six * 16u, q, i, abs16, late;
+    if (!six) return 2u;
+    q = ((step_at + ((step_q8 >> 8) < six / 2u ? 1u : 0u)) & (SCAT_STEPS - 1u));
+    abs16 = (now + six / 2u) / six;             // a running count of sixteenths, to remember which hits were taken
+    for (i = 0; i < 2u; i++) {
+        uint32_t scene = (now + i * bar) / (2u * bar);
+        if (ks_thr[i].scene != scene + 1u) {    // a new scene: a new sound to find; the second thread joins as often as the style says
+            ks_thr[i].scene = scene + 1u;
+            ks_thr[i].sound = SCAT_REST;
+            ks_thr[i].on = i == 0u ? 1u : rng_below(r, 255u) < st->th_more;
+            ks_thr[i].k = st->th_k[i];
+            if (st->th_k[i] && st->th_k[i] + 1u < st->th_n[i] && rng_below(r, 2u)) ks_thr[i].k++;
+            ks_thr[i].rot = st->th_n[i] && ks_thr[i].k ? (uint8_t)rng_below(r, st->th_n[i] / ks_thr[i].k) + (i ? 2u : 0u) : 0u;
+        }
+    }
+    for (late = 0; late < 2u; late++)
+        for (i = 0; i < 2u; i++) {
+            uint32_t qq = (q + SCAT_STEPS - late) & (SCAT_STEPS - 1u), mark = abs16 - late + 1u;
+            if (ks_thr[i].on && ks_thr[i].used != mark && euclid_hit(qq, ks_thr[i].k, st->th_n[i], ks_thr[i].rot)) {
+                ks_thr[i].used = mark;
+                return i;
+            }
+        }
+    return 2u;
+}
+
+static void palette_add(const scat_kit *k, uint32_t s)
+{
+    uint32_t i, o = 0, c = 0;
+    ks_pal[ks_pal_at++ % 6u] = (uint16_t)s;
+    for (i = 0; i < 6u; i++) {
+        uint32_t x = ks_pal[i];
+        if (x >= k->n) continue;
+        if (k->syl[x].onset) o |= 1u << (k->syl[x].onset & 31u);
+        if (k->syl[x].family & 7u) c |= 1u << (k->syl[x].family & 7u);
+    }
+    ks_pal_onsets = o;
+    ks_pal_codas = c;
 }
 
 static uint32_t ks_is_recent(uint32_t s)
@@ -1455,6 +1540,9 @@ static uint32_t ks_is_recent(uint32_t s)
 static uint32_t ks_weight(const scat_kit *k, const uint8_t *often, uint32_t s, uint32_t scatty)
 {
     uint32_t w = common_weight(k, often, s);
+    if (ks_cons_now > 64u && ((ks_pal_onsets >> (k->syl[s].onset & 31u) & 1u && k->syl[s].onset) ||
+                              (ks_pal_codas >> (k->syl[s].family & 7u) & 1u && (k->syl[s].family & 7u))))
+        w = w * (64u + (ks_cons_now - 64u) * 4u) / 64u;   // the scene's consonants (CONS)
     if (!(k->syl[s].flags & 1u)) w = (w * (20u - scatty)) / 20u;
     return w && ks_is_recent(s) ? w / 3u + 1u : w;
 }
@@ -1546,12 +1634,13 @@ static void keys_press(uint32_t from_run)
     const scat_kit *k = take->kit;
     const ks_config *c = ks_cfg && ks_cfg->kit == k ? ks_cfg : &fallback;   // (a voice change still on its way: the voice's own words)
     const scat_next (*next)[SCAT_NEXT_K] = c == &fallback ? k->next : c->next;
-    uint32_t v, held = 0, gap = (tick_q8 * 4u) >> 8, s = SCAT_REST, how = SCAT_HOW_FLOW, i, now = ks_clock, gen = 0, stacked = 0;
+    uint32_t v, held = 0, gap = (tick_q8 * 4u) >> 8, s = SCAT_REST, how = SCAT_HOW_FLOW, i, now = ks_clock, gen = 0, stacked = 0, th, thread_new = 0;
     int32_t tn;
     rng_t r;
     scat_style st;                              // the rhyme timing now: the words', or STYLE's blend and LFO
     uint32_t restacked = 0;
     style_at(c, now, &st);
+    ks_cons_now = st.cons;
     r.s = ks_rng;
     for (v = 0; v < SCAT_VOICES; v++) held += voice[v].on && voice[v].target && !voice[v].up && !voice[v].run;
     if (from_run || runners_cold()) {                // the run breathes by itself: a rest of more than two sixteenths since it last sang out
@@ -1589,6 +1678,7 @@ static void keys_press(uint32_t from_run)
             if (s != SCAT_REST) {
                 how = SCAT_HOW_RHYME;
                 if (ks_vowel_held == vk) ks_stack = s;
+                ks_thr[0].sound = (uint16_t)s;  // (and the first thread takes it up)
             }
         } else if (ks_vowel_held < SCAT_ROLES && ks_stack < k->n) {
             // A vowel held: every syllable on that vowel, the endings free ("droid noise void boys"), kept varied by freshness.
@@ -1611,9 +1701,15 @@ static void keys_press(uint32_t from_run)
                 }
             }
         } else if (ks_how == SCAT_HOW_RHYME && ks_restack < 2u && ks_cur < k->n && st.stack > 64u &&
+                   now - ks_cur_at >= ((tick_q8 * 3u) >> 8) &&   // (the next stressed syllable, not the next sixteenth)
                    rng_below(&r, 256u) < ((uint32_t)st.stack - 64u) * 2u * c->poetry / 20u) {
             s = ks_pick_rhyme(k, c->often, &r, ks_cur, 2u, c->scatty);   // stacking: the same rhyme again, right after (two at most)
             if (s != SCAT_REST) { how = SCAT_HOW_RHYME; stacked = 1; restacked = 1; }
+        } else if ((th = thread_now(&st, now, &r)) < 2u && rng_below(&r, 255u) < st.th_str[th] * c->poetry / 20u) {
+            if (ks_thr[th].sound < k->n) {      // a thread's hit: rhyme with its sound
+                s = ks_pick_rhyme(k, c->often, &r, ks_thr[th].sound, 2u, c->scatty);
+                if (s != SCAT_REST) { how = SCAT_HOW_RHYME; stacked = 1; }
+            } else thread_new = th + 1u;        // its first hit this scene: whatever's sung (if stressed) becomes its sound
         } else if (ks_chain[0] != SCAT_REST && ks_chain[0] < k->n &&
             rng_below(&r, 256u) < (st.pair > 64u ? ((uint32_t)st.pair - 64u) * 3u : 0u) * c->poetry / 20u) {
             s = ks_pick_rhyme(k, c->often, &r, ks_chain[0], 0u, c->scatty);   // the vowel that followed the partner
@@ -1651,6 +1747,8 @@ static void keys_press(uint32_t from_run)
     if (how == SCAT_HOW_RHYME && s < k->n && vowel_of(k, s, c->tonal) < SCAT_ROLES) ks_vowel_now = vowel_of(k, s, c->tonal);
     ks_rng = r.s;
     ks_restack = restacked ? ks_restack + 1u : 0u;
+    if (thread_new && s < k->n && !weak(k, s)) ks_thr[thread_new - 1u].sound = (uint16_t)s;
+    if (s < k->n && !weak(k, s) && how != SCAT_HOW_REPEAT) palette_add(k, s);
     if (s < k->n) {
         const scat_syl *y = &k->syl[s];
         uint32_t vf = (uint32_t)y->frames - y->ini;
