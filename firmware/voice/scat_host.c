@@ -26,6 +26,7 @@ int main(int argc, char **argv)
         scat_keys_style(pos, depth, rate);
     }
     if (getenv("PT_RARITY")) scat_rarity((uint32_t)atoi(getenv("PT_RARITY")));   // PT_RARITY=0..20
+    if (getenv("PT_RAP")) scat_keys_rap((uint32_t)atoi(getenv("PT_RAP")));        // PT_RAP=0..20 (SCAT/RAP)
     if (argc == 2 && !strcmp(argv[1], "patterns")) {
         int c, s;
         while (scanf("%d %d", &c, &s) == 2) {

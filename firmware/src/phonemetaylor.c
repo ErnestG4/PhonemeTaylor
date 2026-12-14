@@ -20,7 +20,8 @@
  *              press for a new rhyme on it, hold to rhyme everything on it), 3 the beat's level, 4 its pattern; ALGORITHM the
  *              vocabulary: the voice's own words or a rapper's; PRESETS a new phrase), then the style's (KNOB 1 the rhyme style: the
  *              words' own, or a point on a ring of styles, blending between them; 2 an LFO's depth around it; 3 its rate, 1 to 32
- *              bars a cycle; 4 rarity: common words, or more and more of the rarely said; PRESETS a new phrase), then back
+ *              bars a cycle; 4 rarity: common words, or more and more of the rarely said; ALGORITHM scat to rap: toward scat, open
+ *              syllables, fewer rhymes and swung eighths; PRESETS a new phrase), then back
  *   FX         the knobs become: KNOB 1 echo time (in sixteenths), 2 echo feedback, 3 echo level, 4 reverb level; ALGORITHM reverb decay
  *   PLAY       the transport: the phrase runs from the top of the bar and keeps time, keys or not, and the beat plays
  *   OCT- OCT+  the octave
@@ -115,7 +116,7 @@ static void app_audio(int32_t *out, uint32_t n)
 #define SC_MAX 20u                              /* a knob's steps for the amounts */
 #define SC_TRACT_MAX 18                         /* semitones */
 static struct { uint8_t oct; int8_t tune; uint8_t bpm, echo_steps, echo_feed, echo_mix, verb_mix, verb_decay;
-                uint8_t sc_chop, sc_arr, sc_gate, sc_phrase, sc_wild, sc_tone, sc_scatty, sc_grit; int8_t sc_tract; uint8_t sc_lang, sc_poetry, sc_flow, sc_beat, sc_pattern, sc_vocab, sc_style, sc_lfo_depth, sc_lfo_rate, sc_rarity; } set;
+                uint8_t sc_chop, sc_arr, sc_gate, sc_phrase, sc_wild, sc_tone, sc_scatty, sc_grit; int8_t sc_tract; uint8_t sc_lang, sc_poetry, sc_flow, sc_beat, sc_pattern, sc_vocab, sc_style, sc_lfo_depth, sc_lfo_rate, sc_rarity, sc_rap; } set;
 static const uint8_t LFO_BARS[6] = {1, 2, 4, 8, 16, 32};   /* the style LFO's rates, bars a cycle */
 static void set_defaults(void)
 {
@@ -125,12 +126,13 @@ static void set_defaults(void)
     set.sc_tract = 0; set.sc_lang = 0; set.sc_poetry = 14; set.sc_flow = SCAT_FLOW_SCAT; set.sc_beat = 10; set.sc_pattern = 0;
     set.sc_vocab = 0;
     set.sc_style = 0; set.sc_lfo_depth = 0; set.sc_lfo_rate = 3;   /* the words' own style; the LFO still, 8 bars a cycle */
-    set.sc_rarity = 0;
+    set.sc_rarity = 0; set.sc_rap = SC_MAX;     /* plain words; all rap */
 }
 static void style_apply(void)
 {
     scat_keys_style(set.sc_style, set.sc_lfo_depth, LFO_BARS[set.sc_lfo_rate < 6u ? set.sc_lfo_rate : 3u]);
     scat_rarity(set.sc_rarity);
+    scat_keys_rap(set.sc_rap);
 }
 
 /* ---- MIDI clock: 24 pulses a beat. The tempo is the pulses' spacing over the last two beats (the platform stamps each pulse in its
@@ -244,6 +246,8 @@ static void draw_page(void)
     } else if (page == PAGE_STYLE) {
         char nb[24];
         p = put_text(s, scat_style_name(set.sc_style, nb));
+        p = put_text(p, set.sc_rap == SC_MAX ? "  RAP" : set.sc_rap == 0u ? "  SCAT" : "  RAP ");
+        if (set.sc_rap && set.sc_rap < SC_MAX) p = put_int(p, set.sc_rap);
         *p = 0;
         line(64, s, C_WHITE);
         p = put_text(s, "LFO ");
@@ -422,7 +426,7 @@ static void app_main(void)
         !set.echo_steps || set.echo_steps > ECHO_MAX_STEPS || set.echo_feed > FX_MAX || set.echo_mix > FX_MAX || set.verb_mix > FX_MAX || set.verb_decay >= DEM_DECAYS ||
         set.sc_chop > 32u || set.sc_arr > 31u || set.sc_gate > SC_MAX || set.sc_wild > SC_MAX || set.sc_tone > SC_MAX || set.sc_scatty > SC_MAX || set.sc_grit > 1u ||
         set.sc_tract < -SC_TRACT_MAX || set.sc_tract > SC_TRACT_MAX || set.sc_lang >= SCAT_LANGUAGES || set.sc_poetry > SC_MAX || set.sc_phrase >= 200u || set.sc_flow >= SCAT_FLOWS || set.sc_beat > SC_MAX || set.sc_pattern >= SCAT_BEATS ||
-        set.sc_style > 8u * scat_style_ring() || set.sc_lfo_depth > SC_MAX || set.sc_lfo_rate >= 6u || set.sc_rarity > SC_MAX)
+        set.sc_style > 8u * scat_style_ring() || set.sc_lfo_depth > SC_MAX || set.sc_lfo_rate >= 6u || set.sc_rarity > SC_MAX || set.sc_rap > SC_MAX)
         set_defaults();
     if (set.sc_vocab >= scat_vocab_count(set.sc_lang)) set.sc_vocab = 0;   /* (a build without that vocabulary) */
     scat_use_vocab(set.sc_vocab);
@@ -525,7 +529,7 @@ static void app_main(void)
             if ((e = fm1_enc_take(ENC_KNOB2)) != 0) { set.sc_lfo_depth = (uint8_t)clamp((int32_t)set.sc_lfo_depth + e, 0, SC_MAX); changed = 1; }
             if ((e = fm1_enc_take(ENC_KNOB3)) != 0) { set.sc_lfo_rate = (uint8_t)clamp((int32_t)set.sc_lfo_rate + e, 0, 5); changed = 1; }
             if ((e = fm1_enc_take(ENC_KNOB4)) != 0) { set.sc_rarity = (uint8_t)clamp((int32_t)set.sc_rarity + e, 0, SC_MAX); phrase_dirty = 1; changed = 1; }
-            (void)fm1_enc_take(ENC_ALGORITHM);
+            if ((e = fm1_enc_take(ENC_ALGORITHM)) != 0) { set.sc_rap = (uint8_t)clamp((int32_t)set.sc_rap + e, 0, SC_MAX); changed = 1; }
             if (changed) { style_apply(); dirty = 1; page_drawn = 1; t_change = fm1_ms; }
         } else {
             if ((e = fm1_enc_take(ENC_KNOB1)) != 0) {

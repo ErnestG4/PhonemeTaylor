@@ -66,6 +66,10 @@ uint32_t scat_style_ring(void);         // how many styles are on the ring
 // RARITY (main loop), 0 .. 20: 0 picks syllables as often as the words use them, common first; turning it up fades that pull and
 // favours what the words rarely say, up to five times at 20. For every choice: the phrase's, KEYS', the run's, the rhymes'.
 void scat_rarity(uint32_t r);
+// SCAT/RAP (main loop), 0 .. 20: 20 raps (as before); toward 0 each KEYS or run syllable is a scat syllable (open, no words, no rhyme) that
+// much more often, so the rhymes fade with it, and the run's rhythm turns from the rap flow's sixteenths toward swung eighths. (SCAT held:
+// all scat.)
+void scat_keys_rap(uint32_t r);
 const char *scat_style_name(uint32_t pos, char *buf);   // for the screen: "WORDS", "AESOP", "AESOP>DOOM 50%" (buf: 24 bytes)
 uint32_t scat_vocab_count(uint32_t language);   // 1 + the vocabularies for this voice (0 is the voice's own words)
 const char *scat_vocab_name(uint32_t language, uint32_t v);   // (0: the voice's name)

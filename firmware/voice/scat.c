@@ -115,6 +115,7 @@ static volatile uint32_t ks_split;
 static uint32_t run_ctx, run_skip, run_line_min = 6u, run_rest, run_pending, run_pending_at;
 // SPLIT's controls: a breath asked for, a rhyme to land, double time, lay back, scat (held), a new rhyme vowel to start, a vowel stacked
 // (held; ks_stack the syllable everything rhymes with), and the vowel of the rhyme sound now (for the keys' lights).
+static volatile uint32_t ks_rap = 20u;   // SCAT/RAP: 0 scat .. 20 rap
 static volatile uint32_t ks_breath, ks_land, ks_double, ks_lay, ks_scat, ks_vowel_next = SCAT_ROLES, ks_vowel_held = SCAT_ROLES,
                          ks_vowel_now = SCAT_ROLES;
 static uint32_t ks_stack = SCAT_REST, ks_restack;   // (the stack's first syllable: its anchor)
@@ -561,6 +562,7 @@ void scat_keys_reset(void)
 
 void scat_keys_repeat(uint32_t on) { ks_repeat = on; }
 void scat_keys_split(uint32_t note) { ks_split = note; }
+void scat_keys_rap(uint32_t r) { ks_rap = r > 20u ? 20u : r; }
 
 static const uint8_t SPLIT_ROLE[27] = {
     SCAT_ROLE_RUN, SCAT_ROLE_BREATH, SCAT_ROLE_RUN, SCAT_ROLE_LAND, SCAT_ROLE_RUN, SCAT_ROLE_DOUBLE, SCAT_ROLE_RUN,   // F F# G G# A A# B
@@ -1664,7 +1666,7 @@ static void keys_press(uint32_t from_run)
         tn = ks_tone;
     } else {
         uint32_t a, p;
-        if (ks_scat) {                          // SCAT held: open syllables a scat singer would use, no words, no rhymes
+        if (ks_scat || (ks_rap < 20u && rng_below(&r, 20u) >= ks_rap)) {   // SCAT held, or SCAT/RAP's share of scat: open syllables, no words, no rhymes
             ks_config sc = *c;
             sc.wild = 20u;
             sc.scatty = 20u;
@@ -1779,12 +1781,19 @@ static void run_step(uint32_t step, uint32_t lead)
     r.s = ks_rng;
     if (run_rest) { run_rest--; onset = 0; }   // BREATH asked for a rest
     else if (in_bar >= 13u && ks_count >= run_line_min) onset = 0;
-    else onset = rng_below(&r, 255u) < SCAT_FLOW_RAP[run_ctx & 15u];
+    else {                                      // the rap flow's chance, blended toward scat's eighths by SCAT/RAP
+        uint32_t p = SCAT_FLOW_RAP[run_ctx & 15u];
+        if (ks_rap < 20u) p = (p * ks_rap + (half ? 0u : (in_bar & 1u) ? 8u : 217u) * (20u - ks_rap)) / 20u;
+        onset = rng_below(&r, 255u) < p;
+    }
     ks_rng = r.s;
     run_ctx = (run_ctx << 1 | onset) & 15u;
-    if (onset && ks_lay) {                      // LAY BACK: the syllable comes three eighths of a sixteenth late
+    if (onset && (ks_lay || (ks_rap < 20u && (in_bar & 3u) == 2u && !half))) {
+        // LAY BACK: three eighths of a sixteenth late; and toward scat, the off-eighths swing, up to a third of a sixteenth late
+        uint32_t six = (tick_q8 * 2u) >> 8, late = ks_lay ? six * 3u / 8u : 0u;
+        if (ks_rap < 20u && (in_bar & 3u) == 2u && !half) late += six * (20u - ks_rap) / 60u;
         run_pending = 1;
-        run_pending_at = ks_clock + lead + ((tick_q8 * 2u) >> 8) * 3u / 8u;
+        run_pending_at = ks_clock + lead + late;
     } else if (onset) keys_press(1);
     else if (ks_state == KS_HOLD) {
         ks_state = KS_RELEASE;
